@@ -134,7 +134,7 @@ const StudyEngine = (() => {
         if (modoEstudio === 'anki' && filtrados.length) seleccionarAnki(-1);
 
         if (filtrados.length === 0 && typeof UI !== 'undefined' && UI.renderTarjetaVacia) {
-            UI.renderTarjetaVacia();
+            UI.renderTarjetaVacia(todos.length === 0 ? 'empty-subject' : 'no-filter-matches');
         }
     }
     function setModoEstudio(modo) {
@@ -143,7 +143,9 @@ const StudyEngine = (() => {
 
         aplicarFiltros();
 
-        if (typeof UI !== 'undefined' && UI.renderBotonesDificultad) UI.renderBotonesDificultad(modo);
+        if (typeof UI !== 'undefined' && UI.renderBotonesDificultad) {
+            UI.renderBotonesDificultad(modo, State.get('conceptoActual'));
+        }
     }
 
     function siguienteTarjeta() {
@@ -221,8 +223,9 @@ const StudyEngine = (() => {
 
             const stats = State.get('sessionData') || {};
             stats.tarjetas = (stats.tarjetas || 0) + 1;
-            if (calidad === 1) stats.faciles  = (stats.faciles  || 0) + 1;
-            if (calidad === 4) stats.criticas = (stats.criticas || 0) + 1;
+            if (calidad === 1) stats.faciles   = (stats.faciles   || 0) + 1;
+            if (calidad === 3) stats.dificiles = (stats.dificiles || 0) + 1;
+            if (calidad === 4) stats.criticas  = (stats.criticas  || 0) + 1;
             State.set('sessionData', stats);
 
             let cola = State.get('colaEstudio') || [];
@@ -237,7 +240,7 @@ const StudyEngine = (() => {
         EventBus.emit('DATA_REQUIRES_SAVE');
         if (typeof window.updateDashboard === 'function') window.updateDashboard();
         if (State.get('colaEstudio').length === 0 && typeof UI !== 'undefined' && UI.renderTarjetaVacia) {
-            UI.renderTarjetaVacia();
+            UI.renderTarjetaVacia('session-complete');
         }
     }
 
@@ -279,8 +282,9 @@ const StudyEngine = (() => {
                 // Stats de Sesión
                 const stats = State.get('sessionData') || {};
                 stats.tarjetas = (stats.tarjetas || 0) + 1;
-                if (calidad === 1) stats.faciles = (stats.faciles || 0) + 1;
-                if (calidad === 4) stats.criticas = (stats.criticas || 0) + 1;
+                if (calidad === 1) stats.faciles   = (stats.faciles   || 0) + 1;
+                if (calidad === 3) stats.dificiles = (stats.dificiles || 0) + 1;
+                if (calidad === 4) stats.criticas  = (stats.criticas  || 0) + 1;
                 State.set('sessionData', stats);
 
                 // EXTRACCIÓN O REENCOLADO (Corrección FSRS)
@@ -316,13 +320,20 @@ const StudyEngine = (() => {
             EventBus.emit('DATA_REQUIRES_SAVE');
             if (typeof window.updateDashboard === 'function') window.updateDashboard();
             if (State.get('colaEstudio').length === 0 && typeof UI !== 'undefined' && UI.renderTarjetaVacia) {
-                UI.renderTarjetaVacia();
+                UI.renderTarjetaVacia('session-complete');
             }
         }
     }
 
     function toggleModoSecuencial(isSeq) {
-        State.set('modoSecuencial', !!isSeq);
+        const seq = !!isSeq;
+        State.set('modoSecuencial', seq);
+        const modoActual = State.get('modoEstudio') || 'aleatorio';
+        if (seq && (modoActual === 'aleatorio' || modoActual === 'anki')) {
+            State.set('modoEstudio', 'secuencial_retraso');
+        } else if (!seq && (modoActual === 'secuencial_retraso' || modoActual === 'secuencial_puro' || modoActual === 'montecarlo')) {
+            State.set('modoEstudio', 'aleatorio');
+        }
         aplicarFiltros();
     }
 

@@ -8,12 +8,12 @@ const ORDEN_CLAVES_TARJETA = [
     "Titulo", "Contenido", "Tema", "Apartado", "Dificultad",
     "EtapaRepaso", "UltimoRepaso", "ProximoRepaso", "IndiceGlobal"
 ];
+
 function _procesarContenido(c) {
     if (typeof Parser === 'undefined') return c;
-    // Si tiene comandos LaTeX estructurales, convertir primero
-    if (/\\begin\{|\\item\b/.test(c)) {
-        try { return Parser.cleanLatexToHtml(c); } 
-        catch(e) { Logger.error('Conversión LaTeX falló:', e); }
+    if (/\\begin\{|\\item\b|\\cajaeq/.test(c)) {
+        try { return Parser.cleanLatexToHtml(c); }
+        catch (e) { Logger.error('Conversión LaTeX falló:', e); }
     }
     return Parser.sanearLatex(c);
 }
@@ -30,41 +30,77 @@ function ordenarTarjeta(obj) {
 }
 
 function modoImportar() {
-    if (!State.get('nombreAsignaturaActual')) return;
+    if (!State.get('nombreAsignaturaActual')) {
+        Toast.show('Selecciona o crea una asignatura antes de importar apuntes.', 'info');
+        return;
+    }
     UI.ocultarTodo();
     State.set('currentContext', 'import');
-    document.getElementById('import-card').classList.remove('hidden');
-    document.getElementById('import-area').value = "";
+    document.getElementById('import-card')?.classList.remove('hidden');
+    const jsonArea = document.getElementById('import-area');
+    const latexArea = document.getElementById('import-area-latex');
+    if (jsonArea) jsonArea.value = '';
+    if (latexArea) latexArea.value = '';
+    setImportMode('json');
 }
 
 function modoEdicionJSON() {
     const asigActual = State.get('nombreAsignaturaActual');
     if (!asigActual) return;
+    if (typeof UIEditor !== 'undefined' && UIEditor.isDirty?.() &&
+        !confirm('Tienes cambios sin guardar en el editor visual. ¿Pasar al modo JSON sin guardarlos?')) {
+        return;
+    }
     const tarjetas = (State.get('biblioteca')[asigActual] || []).map(ordenarTarjeta);
+    State.set('currentContext', 'editor');
     if (typeof UI !== 'undefined' && UI.abrirEditorJSON) UI.abrirEditorJSON(tarjetas);
 }
 
 let destinoEditor = null;
 
-function cancelarEdicion() {
+function cancelarEdicion(forzar = false) {
+    if (!forzar && State.get('currentContext') === 'editor' &&
+        typeof UIEditor !== 'undefined' && UIEditor.isDirty?.()) {
+        if (!confirm('Hay cambios sin guardar en la tarjeta. ¿Descartarlos?')) return false;
+    }
     destinoEditor = null;
+    if (typeof UIEditor !== 'undefined' && UIEditor.resetDirty) UIEditor.resetDirty();
     const asigActual = State.get('nombreAsignaturaActual');
-    
+
     if (typeof UI !== 'undefined' && UI.cancelarEdicion) {
         UI.cancelarEdicion(!!asigActual);
     }
-    
-    // Delegación correcta de estado usando la variable recuperada
+
     State.set('currentContext', asigActual ? 'study' : 'welcome');
+    return true;
+}
+
+function abrirNuevaTarjeta() {
+    const asigActual = State.get('nombreAsignaturaActual');
+    if (!asigActual) {
+        Toast.show('Selecciona una asignatura primero.', 'info');
+        return;
+    }
+    destinoEditor = { mode: 'create', asignatura: asigActual };
+    State.set('currentContext', 'editor');
+    if (typeof UI !== 'undefined' && UI.abrirEditorNuevaTarjeta) {
+        UI.abrirEditorNuevaTarjeta(asigActual);
+    }
 }
 
 function abrirEditorAmigable() {
     const concepto = State.get('conceptoActual');
-    if (!concepto) return;
+    const asigActual = State.get('nombreAsignaturaActual');
+    if (!asigActual) return;
+    if (!concepto) {
+        abrirNuevaTarjeta();
+        return;
+    }
     const idx   = State.get('indiceNavegacion') || 0;
     const total = (State.get('colaEstudio') || []).length;
     if (typeof UI !== 'undefined' && UI.abrirEditorAmigable) {
-        destinoEditor = { id: concepto.id, asignatura: State.get('nombreAsignaturaActual') };
+        destinoEditor = { mode: 'edit', id: concepto.id, asignatura: asigActual };
+        State.set('currentContext', 'editor');
         UI.abrirEditorAmigable(concepto, idx, total);
     } else {
         Logger.error("Arquitectura: UI.abrirEditorAmigable no implementado.");
@@ -73,6 +109,9 @@ function abrirEditorAmigable() {
 
 async function guardarDatosEditorAmigable(cerrar = true) {
     const destino = destinoEditor;
+    if (destino?.mode === 'create') {
+        return guardarNuevoConcepto();
+    }
     if (!destino?.id) {
         Toast.show('Vuelve a abrir la tarjeta que quieres editar.', 'error');
         return false;
@@ -86,7 +125,7 @@ async function guardarDatosEditorAmigable(cerrar = true) {
 
     const formData = UI.getEditorData();
     if (!formData.titulo || !formData.contenido) {
-        alert("El título y el contenido no pueden estar vacíos.");
+        Toast.show("El título y el contenido no pueden estar vacíos.", 'warning');
         return false;
     }
 
@@ -100,7 +139,7 @@ async function guardarDatosEditorAmigable(cerrar = true) {
     const actualizada = {
         ...tarjetas[idx],
         Titulo: formData.titulo,
-        Contenido: typeof Parser !== 'undefined' ? Parser.sanearLatex(formData.contenido) : formData.contenido,
+        Contenido: _procesarContenido(formData.contenido),
         Tema: formData.tema,
         Apartado: formData.apartado
     };
@@ -111,6 +150,7 @@ async function guardarDatosEditorAmigable(cerrar = true) {
         Toast.show('No se pudo guardar la tarjeta.', 'error');
         return false;
     }
+    if (typeof UIEditor !== 'undefined' && UIEditor.resetDirty) UIEditor.resetDirty();
     if (State.get('nombreAsignaturaActual') === asigActual) {
         State.batch(() => {
             if (State.get('conceptoActual')?.id === destino.id) {
@@ -118,14 +158,16 @@ async function guardarDatosEditorAmigable(cerrar = true) {
             }
             State.set('colaEstudio', (State.get('colaEstudio') || []).map(card => card.id === destino.id ? actualizada : card));
         });
-        if (cerrar && destinoEditor === destino) cancelarEdicion();
+        if (cerrar && destinoEditor === destino) cancelarEdicion(true);
     }
     Toast.show('Tarjeta guardada.', 'success');
     return true;
 }
 
 async function navegarEditor(delta) {
-    if (!await guardarDatosEditorAmigable(false)) return;
+    if (typeof UIEditor !== 'undefined' && UIEditor.isDirty?.()) {
+        if (!await guardarDatosEditorAmigable(false)) return;
+    }
 
     const cola = State.get('colaEstudio') || [];
     if (cola.length === 0) return;
@@ -143,30 +185,26 @@ async function navegarEditor(delta) {
 }
 
 async function guardarNuevoConcepto() {
-    if (typeof UI === 'undefined' || !UI.getEditorData) return;
+    if (typeof UI === 'undefined' || !UI.getEditorData) return false;
 
-    // INTERCEPTOR ARQUITECTÓNICO: Redirección forzosa.
-    // Si la UI invoca esto por error pero hay un concepto activo, se trata de una edición.
-    if (State.get('conceptoActual')) {
-        Logger.info("Interceptado intento de crear nueva tarjeta durante edición. Redirigiendo...");
-        guardarDatosEditorAmigable(true);
-        return;
+    if (destinoEditor?.mode === 'edit' && destinoEditor.id) {
+        return guardarDatosEditorAmigable(true);
     }
 
-    const asigActual = State.get('nombreAsignaturaActual');
-    if (!asigActual) return;
+    const asigActual = destinoEditor?.asignatura || State.get('nombreAsignaturaActual');
+    if (!asigActual) return false;
     const formData = UI.getEditorData();
     let t = formData.titulo;
     const c = formData.contenido;
 
-    if (!c) { alert("El contenido no puede estar vacío."); return; }
+    if (!c) { Toast.show("El contenido no puede estar vacío.", 'warning'); return false; }
 
     if (!t) {
         if (typeof UI.setBtnIAModo === 'function') UI.setBtnIAModo(true);
         try {
             t = await AI.generarTituloAutomatico(c);
         } catch (e) {
-            t = "Concepto Genérico (Auto)";
+            t = `${formData.apartado || 'Concepto'} (Auto)`;
         } finally {
             if (typeof UI.setBtnIAModo === 'function') UI.setBtnIAModo(false);
         }
@@ -175,38 +213,40 @@ async function guardarNuevoConcepto() {
     const biblioteca = State.get('biblioteca');
     if (!Object.hasOwn(biblioteca, asigActual)) {
         Toast.show('La asignatura de destino ya no existe.', 'error');
-        return;
+        return false;
     }
-        const maxIdx = biblioteca[asigActual].reduce((max, card) => Math.max(max, card.IndiceGlobal || card._idx || 0), 0);
-        
+    const maxIdx = biblioteca[asigActual].reduce((max, card) => Math.max(max, card.IndiceGlobal || card._idx || 0), 0);
+
     const tarjeta = {
-            id: DataIO.nuevoId(),
-            "Titulo":       t,
-            "Contenido":    typeof _procesarContenido === 'function' ? _procesarContenido(c) : c,
-            "Tema":         formData.tema || 1,
-            "Apartado":     formData.apartado || "Concepto",
-            "EtapaRepaso":  0,
-            "Dificultad":   2,
-            "UltimoRepaso": null,
-            "ProximoRepaso": typeof window.getFechaHoy === 'function' ? window.getFechaHoy() : new Date().toISOString().split('T')[0],
-            "IndiceGlobal": maxIdx + 1,
-            "_idx": maxIdx + 1
+        id: DataIO.nuevoId(),
+        "Titulo":       t,
+        "Contenido":    _procesarContenido(c),
+        "Tema":         formData.tema || 1,
+        "Apartado":     formData.apartado || "Definición",
+        "EtapaRepaso":  0,
+        "Dificultad":   2,
+        "UltimoRepaso": null,
+        "ProximoRepaso": typeof window.getFechaHoy === 'function' ? window.getFechaHoy() : new Date().toISOString().split('T')[0],
+        "IndiceGlobal": maxIdx + 1,
+        "_idx": maxIdx + 1
     };
     try {
         await DataIO.guardarBiblioteca({ ...biblioteca, [asigActual]: [...biblioteca[asigActual], tarjeta] });
     } catch (error) {
         Toast.show('No se pudo guardar la tarjeta.', 'error');
-        return;
+        return false;
     }
+    if (typeof UIEditor !== 'undefined' && UIEditor.resetDirty) UIEditor.resetDirty();
     if (State.get('nombreAsignaturaActual') !== asigActual) {
         Toast.show('Tarjeta guardada en ' + asigActual, 'success');
-        return;
+        return true;
     }
     if (typeof UI.limpiarEditorData === 'function') UI.limpiarEditorData();
     Toast.show("Tarjeta guardada: " + t, "success");
-    cancelarEdicion();
+    cancelarEdicion(true);
     if (typeof window.aplicarFiltros === 'function') window.aplicarFiltros();
     if (typeof window.updateDashboard === 'function') window.updateDashboard();
+    return true;
 }
 
 function setImportMode(mode) {
@@ -224,19 +264,21 @@ function setImportMode(mode) {
         if (mode === 'json') {
             pJson.classList.remove('hidden');
             pLatex.classList.add('hidden');
-            tJson.style.color        = "var(--accent)";
+            tJson.style.color        = "var(--accent-text)";
             tJson.style.borderBottom = "2px solid var(--accent)";
-            tLatex.style.color        = "#666";
+            tLatex.style.color        = "var(--text-muted)";
             tLatex.style.borderBottom = "none";
         } else {
             pJson.classList.add('hidden');
             pLatex.classList.remove('hidden');
-            tLatex.style.color        = "var(--accent)";
+            tLatex.style.color        = "var(--accent-text)";
             tLatex.style.borderBottom = "2px solid var(--accent)";
-            tJson.style.color        = "#666";
+            tJson.style.color        = "var(--text-muted)";
             tJson.style.borderBottom = "none";
         }
     } catch (error) {
         Logger.error("Error mutando DOM en setImportMode:", error);
     }
 }
+
+window.abrirNuevaTarjeta = abrirNuevaTarjeta;

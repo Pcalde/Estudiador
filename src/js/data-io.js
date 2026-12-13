@@ -89,12 +89,10 @@ const DataIO = (() => {
         const asigActual = State.get('nombreAsignaturaActual');
         if (!asigActual) throw new Error("Selecciona una asignatura primero.");
 
-        // Saneamiento Léxico: Despliega las macros dinámicas en llaves seguras para MathJax
-        // y elimina las definiciones del preámbulo para evitar inyecciones anómalas en parser.js
+        // Saneamiento Léxico: elimina definiciones del preámbulo y conserva \cajaeq para Parser.processCajaEq
         const sanitizedInput = rawInput
             .replace(/\\newcommand\{\\cajaeq\}[\s\S]*?\\usepackage\[most\]\{tcolorbox\}/g, '')
             .replace(/\\newtcbox\{\\cajapaso\}[\s\S]*?right=1pt\}/g, '')
-            .replace(/\\cajaeq(?:\[[^\]]*\])?\{/g, '{')
             .replace(/\\cajapaso\{/g, '{');
 
         const newCards = (typeof Parser !== 'undefined') ? Parser.parseLatexToCards(sanitizedInput, temaDefault) : [];
@@ -274,6 +272,7 @@ const DataIO = (() => {
                 throw new Error('Formato de copia no compatible.');
             }
             const datos = completa ? Object.fromEntries(clavesDB.map(key => [key, raw.datos[key] ?? null])) : { biblioteca: raw };
+            if (completa) PlannerObservations.validarHistorial(datos.planner_sessions ?? []);
             const original = datos.biblioteca ?? (completa ? {} : raw);
             datos.biblioteca = normalizarBiblioteca(original);
 
@@ -291,7 +290,7 @@ const DataIO = (() => {
                 }
             }
             for (const [key, value] of Object.entries(datos)) {
-                if (value !== null && (typeof value !== 'object' || Array.isArray(value) !== (key === 'fechasClave'))) {
+                if (value !== null && (typeof value !== 'object' || Array.isArray(value) !== ['fechasClave', 'planner_sessions'].includes(key))) {
                     throw new Error('Datos inválidos: ' + key);
                 }
             }
@@ -316,11 +315,57 @@ const DataIO = (() => {
         } finally { el.disabled = false; el.value = ''; }
     }
 
+    function exportarInformeFlojos() {
+        const asigActual = State.get('nombreAsignaturaActual');
+        const biblioteca = State.get('biblioteca') || {};
+        const targets = asigActual && biblioteca[asigActual]
+            ? [[asigActual, biblioteca[asigActual]]]
+            : Object.entries(biblioteca);
+        if (!targets.length) {
+            Toast.show('No hay tarjetas para analizar.', 'warning');
+            return;
+        }
+        const stripHtml = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const lines = ['# Conceptos a reforzar (Estudiador Pro)', ''];
+        let totalWeak = 0;
+        for (const [asig, cards] of targets) {
+            const weak = (cards || []).map(c => {
+                const dif = Number(c.Dificultad) || 2;
+                const lapses = Number(c.fsrs_lapses) || 0;
+                const R = typeof Scheduler !== 'undefined' && Scheduler.retencionActual && c.UltimoRepaso
+                    ? Scheduler.retencionActual(c)
+                    : null;
+                const score = (dif >= 3 ? 2 : 0) + lapses * 2 + (R !== null && R < 0.8 ? 2 : 0) + (c.fsrs_state === 'learning' ? 1 : 0);
+                return { c, score, lapses, dif, R };
+            }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+            if (!weak.length) continue;
+            totalWeak += weak.length;
+            lines.push(`## ${asig} (${weak.length})`);
+            weak.slice(0, 60).forEach(({ c, lapses, R }) => {
+                const rTxt = R !== null ? `, R=${Math.round(R * 100)}%` : '';
+                const lTxt = lapses > 0 ? `, fallos=${lapses}` : '';
+                lines.push(`- [Tema ${c.Tema || '?'} · ${c.Apartado || 'Concepto'}] ${stripHtml(c.Titulo) || '(Sin título)'} (Dif ${c.Dificultad || 2}${lTxt}${rTxt})`);
+            });
+            lines.push('');
+        }
+        if (!totalWeak) {
+            Toast.show('No se detectaron conceptos flojos ahora mismo.', 'info');
+            return;
+        }
+        const md = lines.join('\n');
+        navigator.clipboard?.writeText(md).catch(() => {});
+        const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        _descargar(url, `Conceptos_flojos_${(asigActual || 'Global').replace(/[^a-z0-9_-]+/gi, '_')}.md`);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        Toast.show(`Informe exportado (${totalWeak} conceptos) y copiado al portapapeles.`, 'success');
+    }
+
     return {
         nuevoId, normalizarTarjetas, normalizarBiblioteca, migrarIdsMapa, guardarBiblioteca,
         procesarImportacionLatex, procesarImportacion, guardarEdicionJSON,
         descargarAsignaturaActual, exportarBackup, importarBackup, crearNuevaAsignatura,
-        aplicarRestauracion,
+        aplicarRestauracion, exportarInformeFlojos,
         recuperarRestauracion: () => conBloqueoRestauracion(revertirRestauracionPendiente)
     };
 })();
@@ -349,22 +394,23 @@ window.descargarAsignaturaActual   = () => DataIO.descargarAsignaturaActual();
 window.exportarBackup              = () => DataIO.exportarBackup();
 window.importarBackup              = el => DataIO.importarBackup(el);
 window.gestionarNuevaAsignatura = () => {
-    // El controlador exige los datos a la vista asíncronamente
     if (typeof UI !== 'undefined' && UI.pedirNombreAsignatura) {
-        UI.pedirNombreAsignatura((nombre) => {
-            if (nombre === null || nombre.trim() === "") {
-                // Si el usuario cancela o deja vacío, se lanza el flujo secundario (subir archivo)
+        UI.pedirNombreAsignatura((respuesta) => {
+            if (!respuesta || respuesta.action === 'cancel') return;
+            if (respuesta.action === 'import') {
                 const fileInput = document.getElementById('file-input-unified');
                 if (fileInput) fileInput.click();
                 return;
             }
-            
+            const nombre = String(respuesta.value || '').trim();
+            if (!nombre) return;
             const result = DataIO.crearNuevaAsignatura(nombre);
             if (!result.success) {
-                alert(result.error);
+                Toast.show(result.error, 'error');
             } else {
                 if (typeof window.actualizarMenuLateral === 'function') window.actualizarMenuLateral();
                 if (typeof window.cargarAsignatura === 'function') window.cargarAsignatura(result.nombre);
+                Toast.show(`Asignatura «${result.nombre}» creada.`, 'success');
             }
         });
     } else {
@@ -374,6 +420,6 @@ window.gestionarNuevaAsignatura = () => {
 window.guardarEdicionJSON = async () => {
     const rawText = document.getElementById('json-editor-area').value;
     const result = await DataIO.guardarEdicionJSON(rawText);
-    if (result.success) alert("Cambios guardados.");
-    else if (!result.cancelada) alert("Error: " + result.error);
+    if (result.success) Toast.show("Cambios JSON guardados.", "success");
+    else if (!result.cancelada) Toast.show("Error: " + result.error, "error");
 };

@@ -10,7 +10,8 @@ const WidgetManager = (() => {
         'widget-pomo', 'widget-progreso', 'widget-constancia',
         'widget-distribucion', 'widget-semanal', 'widget-pronostico',
         'widget-deuda', 'widget-eficiencia', 'widget-horas',
-        'widget-calendario', 'widget-pendientes'
+        'widget-calendario', 'widget-pendientes', 'widget-montecarlo',
+        'widget-curva-olvido'
     ];
 
     const WIDGET_LABELS = {
@@ -25,6 +26,8 @@ const WidgetManager = (() => {
         'widget-horas':        'Actividad por Hora',
         'widget-calendario':   'Calendario',
         'widget-pendientes':   'Ventana de Pendientes',
+        'widget-montecarlo':   'Simulación Monte Carlo',
+        'widget-curva-olvido': 'Curva de Olvido'
     };
 
     // ── Lectura/Escritura de Estado ───────────────────────────────
@@ -75,9 +78,9 @@ const WidgetManager = (() => {
             const row = document.createElement('div');
             row.className = 'widget-controls';
             row.innerHTML = `
-                <span class="widget-drag-handle" title="Arrastrar para reordenar">⠿</span>
-                <button class="widget-ctrl-btn" data-action="minimizeWidget" data-widget-id="${wid}" title="Minimizar/Expandir">—</button>
-                <button class="widget-ctrl-btn" data-action="hideWidget" data-widget-id="${wid}" title="Ocultar widget">✕</button>
+                <span class="widget-drag-handle" title="Arrastrar para reordenar"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></span>
+                <button class="widget-ctrl-btn" data-action="minimizeWidget" data-widget-id="${wid}" title="Minimizar/Expandir"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+                <button class="widget-ctrl-btn" data-action="hideWidget" data-widget-id="${wid}" title="Ocultar widget"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             `;
             el.prepend(row);
         });
@@ -172,19 +175,41 @@ const WidgetManager = (() => {
         _renderManagePanel(); 
     }
 
+    function moveWidget(wid, dir) {
+        const delta = parseInt(dir, 10) || 0;
+        if (!delta) return;
+        const cfg = _getConfig();
+        const idx = cfg.order.indexOf(wid);
+        if (idx === -1) return;
+        const nextIdx = idx + delta;
+        if (nextIdx < 0 || nextIdx >= cfg.order.length) return;
+        const order = [...cfg.order];
+        [order[idx], order[nextIdx]] = [order[nextIdx], order[idx]];
+        cfg.order = order;
+        _saveConfig(cfg);
+        applyLayout();
+        _renderManagePanel();
+    }
+
     // ── Modal de Gestión (Restaurador) ────────────────────────────
     function _renderManagePanel() {
         const panel = document.getElementById('widget-manage-panel');
         if (!panel) return;
         const cfg = _getConfig();
-        const rows = DEFAULT_ORDER.map(wid => {
+        const rows = cfg.order.map((wid, idx) => {
             const isHidden = !!(cfg.hidden && cfg.hidden[wid]);
+            const atTop = idx === 0;
+            const atBottom = idx === cfg.order.length - 1;
             return `<div class="wmp-row">
-                <span>${WIDGET_LABELS[wid] || wid}</span>
-                <button class="wmp-toggle ${isHidden ? '' : 'active'}"
-                        data-action="restoreWidget" data-widget-id="${wid}">
-                    ${isHidden ? 'Mostrar' : 'Visible'}
-                </button>
+                <span class="wmp-label">${WIDGET_LABELS[wid] || wid}</span>
+                <div class="wmp-actions">
+                    <button class="wmp-move" data-action="moveWidget" data-widget-id="${wid}" data-dir="-1" title="Subir" ${atTop ? 'disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+                    <button class="wmp-move" data-action="moveWidget" data-widget-id="${wid}" data-dir="1" title="Bajar" ${atBottom ? 'disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
+                    <button class="wmp-toggle ${isHidden ? '' : 'active'}"
+                            data-action="restoreWidget" data-widget-id="${wid}">
+                        ${isHidden ? 'Mostrar' : 'Visible'}
+                    </button>
+                </div>
             </div>`;
         }).join('');
         panel.querySelector('.wmp-body').innerHTML = rows;
@@ -198,10 +223,14 @@ const WidgetManager = (() => {
             panel.innerHTML = `
                 <h3>Gestionar widgets</h3>
                 <div class="wmp-body"></div>
-                <button id="widget-manage-close">Cerrar</button>
+                <div class="wmp-footer">
+                    <button type="button" id="widget-manage-reset">Restaurar todo</button>
+                    <button type="button" id="widget-manage-close">Cerrar</button>
+                </div>
             `;
             document.body.appendChild(panel);
             panel.querySelector('#widget-manage-close').addEventListener('click', closeManagePanel);
+            panel.querySelector('#widget-manage-reset').addEventListener('click', restaurarWidgets);
         }
         _renderManagePanel();
         panel.classList.add('open');
@@ -225,20 +254,13 @@ const WidgetManager = (() => {
 
     // ── Inicialización del Módulo ─────────────────────────────────
     function init() {
-        // Asegurar que el layout base contenga la propiedad Flex obligatoria
-        const col = document.getElementById('dashboard-col');
-        if (col && window.getComputedStyle(col).display !== 'flex') {
-            col.style.display = 'flex';
-            col.style.flexDirection = 'column';
-        }
-
         _injectControls();
         applyLayout();
         _initDragDrop();
     }
 
     return {
-        init, toggleMinimize, toggleHide, applyLayout,
+        init, toggleMinimize, toggleHide, moveWidget, applyLayout,
         openManagePanel, closeManagePanel, restaurarWidgets
     };
 })();
@@ -248,4 +270,5 @@ window.openWidgetManagePanel = () => WidgetManager.openManagePanel();
 CommandRegistry.register('minimizeWidget',         ({widgetId}) => WidgetManager.toggleMinimize(widgetId));
 CommandRegistry.register('hideWidget',             ({widgetId}) => WidgetManager.toggleHide(widgetId));
 CommandRegistry.register('restoreWidget',          ({widgetId}) => WidgetManager.toggleHide(widgetId));
+CommandRegistry.register('moveWidget',             ({widgetId, dir}) => WidgetManager.moveWidget(widgetId, dir));
 CommandRegistry.register('restaurarWidgetsOcultos',()           => WidgetManager.restaurarWidgets());

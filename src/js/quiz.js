@@ -159,36 +159,42 @@ const Quiz = (() => {
     }
 
     function _actualizarFSRS(concepto, acierto) {
-        // Buscar tarjeta relacionada en la biblioteca actual
         const biblioteca = State.get('biblioteca') || {};
         const asig = _config.asig;
-        
         if (!biblioteca[asig]) return;
 
-        // Búsqueda heurística por similitud de texto
-        const tarjetaRelacionada = biblioteca[asig].find(t => 
-            t.Titulo.toLowerCase().includes(concepto.substring(0, 30).toLowerCase()) ||
-            concepto.toLowerCase().includes(t.Titulo.toLowerCase().substring(0, 30))
-        );
+        const norm = s => String(s || '').toLowerCase().trim();
+        const needle = norm(concepto);
+        const idx = biblioteca[asig].findIndex(t => {
+            const tit = norm(t?.Titulo);
+            return tit && (tit.includes(needle.slice(0, 30)) || needle.includes(tit.slice(0, 30)));
+        });
+        if (idx === -1) return;
 
-        if (tarjetaRelacionada && tarjetaRelacionada.FSRS) {
-            const fsrs = tarjetaRelacionada.FSRS;
-            
-            // Acierto: aumentar intervalo ligeramente
-            // Fallo: reducir intervalo
-            const factor = acierto ? 1.1 : 0.7;
-            fsrs.interval = Math.max(1, Math.round(fsrs.interval * factor));
-            fsrs.repetitions = acierto ? fsrs.repetitions + 1 : 0;
-            fsrs.difficulty = acierto 
-                ? Math.max(1, fsrs.difficulty - 0.1) 
-                : Math.min(10, fsrs.difficulty + 0.2);
-
-            Logger.info(`FSRS actualizado para "${tarjetaRelacionada.Titulo}": ${acierto ? 'acierto' : 'fallo'} → intervalo: ${fsrs.interval}`);
-            
-            // Guardar cambios
-            State.set('biblioteca', biblioteca);
-            persistirDatosLocales('biblioteca', biblioteca);
+        const tarjeta = biblioteca[asig][idx];
+        const calidad = acierto ? 2 : 4;
+        let actualizada;
+        if (typeof Scheduler !== 'undefined' && typeof Scheduler.calcularSiguienteRepaso === 'function') {
+            actualizada = Scheduler.calcularSiguienteRepaso(tarjeta, calidad).tarjeta;
+        } else {
+            const stab = Math.max(0.5, Number(tarjeta.fsrs_stability) || 1);
+            actualizada = {
+                ...tarjeta,
+                fsrs_state: acierto ? 'review' : 'learning',
+                fsrs_stability: acierto ? +(stab * 1.15).toFixed(2) : Math.max(0.5, +(stab * 0.7).toFixed(2)),
+                fsrs_difficulty: acierto ? Math.max(1, (tarjeta.fsrs_difficulty || 5) - 0.1) : Math.min(10, (tarjeta.fsrs_difficulty || 5) + 0.25),
+                fsrs_reps: (tarjeta.fsrs_reps || 0) + (acierto ? 1 : 0),
+                fsrs_lapses: (tarjeta.fsrs_lapses || 0) + (acierto ? 0 : 1)
+            };
         }
+
+        State.batch(() => {
+            biblioteca[asig][idx] = actualizada;
+            State.set('biblioteca', biblioteca);
+        });
+        if (typeof EventBus !== 'undefined') EventBus.emit('DATA_REQUIRES_SAVE');
+        if (typeof persistirDatosLocales === 'function') persistirDatosLocales('biblioteca', biblioteca);
+        Logger.info(`FSRS actualizado tras test para "${actualizada.Titulo}": ${acierto ? 'acierto' : 'fallo'}`);
     }
 
     function repetir() {

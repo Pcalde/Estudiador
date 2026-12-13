@@ -5,11 +5,11 @@
 window.calendarViewDate = window.calendarViewDate || new Date();
 
 const TIPOS_EVENTO = {
-    examen:   { label: 'Final',   iconClass: 'fa-sharp fa-solid fa-chess-king',   weight: 'dominant' },
-    prueba:   { label: 'Prueba',  iconClass: 'fa-sharp fa-solid fa-chess-queen',  weight: 'strong'   },
-    entrega:  { label: 'Entrega', iconClass: 'fa-sharp fa-solid fa-chess-knight', weight: 'subtle'   },
-    vacacion: { label: 'Festivo', iconClass: 'fa-solid fa-umbrella-beach',        weight: 'subtle'   },
-    otro:     { label: 'Otro',    iconClass: 'fa-sharp fa-solid fa-chess-pawn',   weight: 'subtle'   },
+    examen:   { label: 'Final',   iconClass: 'fa-sharp fa-solid fa-chess-king',   weight: 'dominant', color: 'var(--status-red-text)' },
+    prueba:   { label: 'Prueba',  iconClass: 'fa-sharp fa-solid fa-chess-queen',  weight: 'strong',   color: 'var(--status-yellow-text)' },
+    entrega:  { label: 'Entrega', iconClass: 'fa-sharp fa-solid fa-chess-knight', weight: 'subtle',   color: 'var(--status-blue-text)' },
+    vacacion: { label: 'Festivo', iconClass: 'fa-solid fa-umbrella-beach',        weight: 'subtle',   color: 'var(--status-green-text)' },
+    otro:     { label: 'Otro',    iconClass: 'fa-sharp fa-solid fa-chess-pawn',   weight: 'subtle',   color: 'var(--text-muted)' },
 };
 
 /** Devuelve el color del evento: color de asignatura o gris genérico. */
@@ -77,7 +77,7 @@ function guardarFechaClave() {
     // Validar fecha asumiendo que domain.js provee parseDateSafe
     const parseado = typeof window.parseDateSafe === 'function' ? window.parseDateSafe(fechaInput) : true;
     if (!fecha || !parseado) {
-        alert('La fecha no es válida. Usa el selector de fecha.');
+        if (typeof Toast !== 'undefined') Toast.show('La fecha no es válida. Usa el selector de fecha.', 'warning');
         document.getElementById('fk-fecha').focus();
         return;
     }
@@ -101,16 +101,16 @@ function guardarFechaClave() {
 
 function eliminarFechaClave(id) {
     let fechas = State.get('fechasClave') || [];
-    fechas = fechas.filter(e => e.id !== id);
+    fechas = fechas.filter(e => String(e.id) !== String(id));
     State.set('fechasClave', fechas);
     guardarFechasClave();
     renderFechasList();
-    renderUpcomingEvents(); // CORRECCIÓN: Sincronizar widget del dashboard
+    renderUpcomingEvents();
 }
 
 function toggleCompletarFechaClave(id) {
     let fechas = State.get('fechasClave') || [];
-    const idx = fechas.findIndex(e => e.id === id);
+    const idx = fechas.findIndex(e => String(e.id) === String(id));
     if (idx !== -1) {
         fechas[idx].completada = !fechas[idx].completada;
         State.set('fechasClave', fechas);
@@ -137,8 +137,15 @@ function initFechasClave() {
 }
 
 function cambiarMes(delta) {
-    window.calendarViewDate.setMonth(window.calendarViewDate.getMonth() + delta);
+    const d = window.calendarViewDate || new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + delta);
+    window.calendarViewDate = d;
     if (typeof updateCalendarHeatmap === 'function') updateCalendarHeatmap();
+}
+
+if (typeof CommandRegistry !== 'undefined') {
+    CommandRegistry.register('eliminarFechaClave', ({ id }) => eliminarFechaClave(id));
 }
 
 // ────────────────────────────────────────────────────────────────

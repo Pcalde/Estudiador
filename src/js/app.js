@@ -8,7 +8,7 @@
 //   → ui.js → app.js  ← este archivo
 // ════════════════════════════════════════════════════════════════
 
-const APP_VERSION = "2.10.0";
+const APP_VERSION = "2.13.0";
 
 // ────────────────────────────────────────────────────────────────
 // UTIL — helpers privados reutilizables
@@ -344,6 +344,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (typeof updateWeeklyWidget  === 'function') updateWeeklyWidget();
     if (typeof updateGlobalStats   === 'function') updateGlobalStats();
     if (typeof updatePendingWindow === 'function') updatePendingWindow();
+    if (typeof UI !== 'undefined' && UI.updateWelcomeScreen) UI.updateWelcomeScreen();
     if (typeof AudioManager !== 'undefined') {AudioManager.init();}
     
     // ─── DEBOUNCING PARA SLIDERS DE SONIDO ──────────────────────────────────────
@@ -400,8 +401,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         // === MUTE GLOBAL ===
         const muteIcon = document.getElementById('mute-icon');
         if (muteIcon) {
-            muteIcon.style.color = muted ? '#999' : '#f48080';
-            muteIcon.innerHTML = muted ? '<i class="fa-solid fa-volume-xmark"></i>' : '<i class="fa-solid fa-volume-mute"></i>';
+            muteIcon.style.color = muted ? 'var(--status-red-text)' : 'var(--text-muted)';
+            muteIcon.innerHTML = muted
+                ? '<i class="fa-solid fa-volume-xmark" aria-hidden="true"></i>'
+                : '<i class="fa-solid fa-volume-high" aria-hidden="true"></i>';
         }
         
         // === ALARM CONTROLS ===
@@ -515,7 +518,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const isContinuous = ambientSettings.continuous === true;
             ambientContinuousBtn.style.opacity = isContinuous ? '1' : '0.5';
             ambientContinuousBtn.style.filter = isContinuous ? 'brightness(1.1)' : 'brightness(0.8)';
-            ambientContinuousBtn.style.boxShadow = isContinuous ? '0 0 8px rgba(90,179,255,0.5)' : 'none';
+            ambientContinuousBtn.style.boxShadow = isContinuous ? '0 0 8px color-mix(in srgb, var(--status-blue) 50%, transparent)' : 'none';
         }
     }
     
@@ -544,16 +547,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
         
-        // Sonido de inicio de pomodoro
+        // Inicio de Pomodoro (sin reproducir SFX de alerta intrusivo)
         EventBus.on('POMO_STARTED', () => {
-            if (State.get('audioMuted')) return;
-            const rewardSettings = State.get('soundSettings').reward;
-            if (rewardSettings.enabled) {
-                // Reproducir sonido suave de inicio (usar reward track como feedback)
-                if (typeof AudioManager !== 'undefined' && AudioManager.preview) {
-                    AudioManager.previewLimited('sfx_warning', 0.5);
-                }
-            }
+            Logger.info('Pomodoro iniciado');
         });
     }
     
@@ -601,18 +597,99 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ESTAMOS CEDIENDO EN ESTE ASPECTO DEUDA TÉCNICA POR SER SIMPLEMENTE UNA TONTERÍA VISUAL: EL SIMULARCLICKVISUAL
     // GANAMOS POCO METIÉNDOLO EN UI EN COMPARACIÓN A DEJARLO AHÍ, NO ES IMPORTANTE
 
+function _isVisibleOverlayEl(el) {
+    if (!el || el.hidden) return false;
+    const disp = el.style.display;
+    if (disp) return disp !== 'none';
+    return !el.classList.contains('hidden') && window.getComputedStyle(el).display !== 'none';
+}
+
+function isOverlayOpen() {
+    if (document.querySelector('dialog[open]')) return true;
+    if (document.getElementById('examplanner-workspace')) return true;
+    const pizarra = document.getElementById('pizarra-canvas');
+    if (pizarra && (pizarra.classList.contains('pizarra-activa') || pizarra.style.display === 'block')) return true;
+    const graphModal = document.getElementById('modal-graph');
+    if (graphModal && !graphModal.classList.contains('hidden')) return true;
+    const atlas = document.getElementById('atlas-modal');
+    if (atlas && !atlas.hidden) return true;
+    const overlayIds = [
+        'ajustes-modal', 'pomodoro-modal', 'fechas-modal', 'modal-amigos',
+        'modal-filtros', 'modal-montecarlo', 'modo-estudio-modal',
+        'examen-modal', 'summary-modal', 'editor-container'
+    ];
+    return overlayIds.some(id => _isVisibleOverlayEl(document.getElementById(id)));
+}
+
+function _examenTieneRespuestas() {
+    if (State.get('currentContext') !== 'exam') return false;
+    const ex = typeof EXAM !== 'undefined' ? EXAM.getEstado?.() : null;
+    if (ex) {
+        const real = ex.realRespuestas && Object.values(ex.realRespuestas).some(v => String(v || '').trim() !== '');
+        const flash = ex.flashPuntuaciones && Object.keys(ex.flashPuntuaciones).length > 0;
+        return !!(real || flash);
+    }
+    const ta = document.getElementById('ex-r-respuesta');
+    return !!(ta && ta.value.trim());
+}
+
 document.addEventListener('keydown', (e) => {
     if (!e.key) return;
     if (e.target.closest?.('#sidebar, #sidebar-folder-dialog')) return;
     const key     = e.key.toLowerCase();
     const tag     = e.target.tagName;
     const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || e.target.isContentEditable || tag === 'SELECT';
-    
+    const isInteractive = isInput || tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY';
+
+    if (key === 'escape') {
+        if (document.querySelector('dialog[open]')) return;
+        const pizarra = document.getElementById('pizarra-canvas');
+        const stack = [
+            ['modal-filtros',      () => typeof cerrarModalFiltros === 'function' ? cerrarModalFiltros() : Util.toggleModal('modal-filtros', false)],
+            ['modo-estudio-modal', () => Util.toggleModal('modo-estudio-modal', false)],
+            ['modal-montecarlo',   () => Util.toggleModal('modal-montecarlo', false)],
+            ['fechas-modal',       () => typeof cerrarFechasModal === 'function' ? cerrarFechasModal() : Util.toggleModal('fechas-modal', false)],
+            ['modal-amigos',       () => typeof cerrarModalAmigos === 'function' ? cerrarModalAmigos() : Util.toggleModal('modal-amigos', false)],
+            ['pomodoro-modal',     () => typeof cerrarModalPomodoro === 'function' ? cerrarModalPomodoro() : Util.toggleModal('pomodoro-modal', false)],
+            ['ajustes-modal',      () => UI?.cerrarAjustes?.()],
+            ['summary-modal',      () => typeof cerrarResumenSesion === 'function' ? cerrarResumenSesion() : Util.toggleModal('summary-modal', false)]
+        ];
+        for (const [id, closeFn] of stack) {
+            if (_isVisibleOverlayEl(document.getElementById(id))) {
+                e.preventDefault();
+                closeFn();
+                return;
+            }
+        }
+        if (pizarra && (pizarra.classList.contains('pizarra-activa') || pizarra.style.display === 'block')) {
+            e.preventDefault();
+            if (typeof Pizarra !== 'undefined') Pizarra.toggle(false);
+            return;
+        }
+        if (_isVisibleOverlayEl(document.getElementById('examen-modal'))) {
+            if (_examenTieneRespuestas() && !confirm('¿Salir del examen? Se perderán las respuestas sin entregar.')) return;
+            e.preventDefault();
+            if (typeof cerrarExamen === 'function') cerrarExamen();
+            return;
+        }
+        const omni = document.getElementById('ai-chat-widget');
+        const hasHigherOverlay = document.getElementById('examplanner-workspace') ||
+            !document.getElementById('modal-graph')?.classList.contains('hidden') ||
+            (document.getElementById('atlas-modal') && !document.getElementById('atlas-modal').hidden) ||
+            _isVisibleOverlayEl(document.getElementById('editor-container'));
+        if (!hasHigherOverlay && omni && !omni.classList.contains('hidden') && omni.style.display !== 'none') {
+            e.preventDefault();
+            document.getElementById('btn-togglechat')?.click();
+            return;
+        }
+        return;
+    }
+
     // Leemos el contexto de forma segura desde el nuevo State
     const context = State.get('currentContext');
 
     // ── Contexto: Examen ──────────────────────────────────────
-    if (context === 'quiz') return;
+    if (context === 'quiz' || context === 'atlas') return;
     if (context === 'exam') {
         const isFlash = document.getElementById('examen-flash')?.style.display === 'block';
         if (!isFlash || isInput) return;
@@ -636,10 +713,15 @@ document.addEventListener('keydown', (e) => {
 
     // ── Contexto: Editor ──────────────────────────────────────
     if (context === 'editor') {
+        if ((e.ctrlKey || e.metaKey) && key === 's') {
+            e.preventDefault();
+            if (typeof guardarDatosEditorAmigable === 'function') guardarDatosEditorAmigable(true);
+            return;
+        }
         const nav = (delta) => { if (typeof navegarEditor === 'function') navegarEditor(delta); };
         if (e.altKey && (key === 'a' || key === 'arrowleft'))  { e.preventDefault(); nav(-1); return; }
         if (e.altKey && (key === 'd' || key === 'arrowright')) { e.preventDefault(); nav(1);  return; }
-        if (!isInput) {
+        if (!isInput && !isInteractive) {
             if (key === 'a' || key === 'arrowleft')  { e.preventDefault(); nav(-1); return; }
             if (key === 'd' || key === 'arrowright') { e.preventDefault(); nav(1);  return; }
         }
@@ -647,6 +729,8 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (isInput) return;
+    if (isInteractive && (key === ' ' || key === 'enter')) return;
+    if (isOverlayOpen()) return;
 
     // ── Global: Espacio → Pomodoro ────────────────────────────
     if (key === ' ') {
@@ -658,13 +742,14 @@ document.addEventListener('keydown', (e) => {
     // ── Global: L / S → modos lectura/secuencial ─────────────
     if (key === 'l' || key === 's') {
         e.preventDefault();
-        const id  = key === 'l' ? 'check-modo-lectura' : 'check-secuencial';
-        const chk = document.getElementById(id);
-        if (chk) { 
-            chk.checked = !chk.checked; 
-            // Llamada directa al dominio, sin depender de proxies de window
-            if (key === 'l' && typeof StudyEngine !== 'undefined') StudyEngine.toggleModoLectura(chk.checked);
-            if (key === 's' && typeof StudyEngine !== 'undefined') StudyEngine.toggleModoSecuencial(chk.checked);
+        if (key === 'l' && typeof StudyEngine !== 'undefined') {
+            const next = !State.get('modoLectura');
+            const chk = document.getElementById('check-modo-lectura');
+            if (chk) chk.checked = next;
+            StudyEngine.toggleModoLectura(next);
+        }
+        if (key === 's' && typeof StudyEngine !== 'undefined') {
+            StudyEngine.toggleModoSecuencial(!State.get('modoSecuencial'));
         }
         return;
     }
@@ -725,7 +810,7 @@ document.addEventListener('click', function(e) {
     // 1. Delegación basada en Data-Attributes (existente)
     const el = e.target.closest('[data-action]');
     if (el && typeof CommandRegistry !== 'undefined') {
-        CommandRegistry.dispatch(el.dataset.action, el.dataset);
+        CommandRegistry.dispatch(el.dataset.action, el.dataset, e);
         return;
     }
 
@@ -777,9 +862,9 @@ document.addEventListener('DOMContentLoaded', () => {
         picker.addEventListener('input', (e) => {
             const cssVar = e.target.dataset.var;
             const color  = e.target.value;
-            document.documentElement.style.setProperty(cssVar, color);
+            inyectarVariablesCSS({[cssVar]:color});
             const select = document.getElementById('set-color-preset');
-            if (select && select.value !== 'custom') { select.value = 'custom'; currentPresetName = 'custom'; }
+            if (select && select.value !== 'custom') select.value = 'custom';
             currentCustomPalette[cssVar] = color;
         });
         picker.addEventListener('change', () => guardarColoresGlobales());
@@ -791,47 +876,54 @@ document.addEventListener('DOMContentLoaded', () => {
         if (label) label.classList.toggle('modo-card-activo', event.target.checked);
     });
     // Evento al cambiar un radio del modal
+    const _MODO_LABELS = {
+        'aleatorio': 'Aleatorio',
+        'secuencial_retraso': 'Sec. Retraso',
+        'secuencial_puro': 'Sec. Puro',
+        'anki': 'Anki',
+        'montecarlo': 'Máx. Utilidad'
+    };
+    const _MODO_FOR = {
+        'aleatorio': 'check-modo-aleatorio',
+        'secuencial_retraso': 'check-modo-retraso',
+        'secuencial_puro': 'check-modo-puro',
+        'anki': 'check-modo-anki',
+        'montecarlo': 'check-modo-montecarlo'
+    };
+    const _syncModoModalVisual = (modoActual) => {
+        document.querySelectorAll('#modo-estudio-modal label').forEach(label => {
+            label.classList.remove('modo-card-activo');
+            label.style.removeProperty('border-color');
+            label.style.removeProperty('background');
+            label.style.removeProperty('box-shadow');
+        });
+        const forId = _MODO_FOR[modoActual] || `check-modo-${modoActual}`;
+        const selectedLabel = document.querySelector(`label[for="${forId}"]`);
+        if (selectedLabel) selectedLabel.classList.add('modo-card-activo');
+        const lecturaLabel = document.querySelector('label[for="check-modo-lectura"]');
+        if (lecturaLabel) lecturaLabel.classList.toggle('modo-card-activo', !!State.get('modoLectura'));
+    };
+
     document.querySelectorAll('input[name="radio-modo-estudio"]').forEach(radio => {
         radio.addEventListener('change', (e) => {
             window.setModoEstudio(e.target.value);
-            
-            // Actualizar la etiqueta visual del botón principal
-            const etiquetas = {
-                'aleatorio': 'Aleatorio',
-                'secuencial_retraso': 'Sec. Retraso',
-                'secuencial_puro': 'Sec. Puro',
-                'anki': 'Anki'
-            };
-            document.getElementById('label-modo-estudio').textContent = etiquetas[e.target.value];
-            
-            // Actualizar estilos de selección visual
-            document.querySelectorAll('#modo-estudio-modal label').forEach(label => {
-                label.style.borderColor = '#333';
-                label.style.background = '#1a1a1a';
-                label.style.boxShadow = 'none';
-            });
-            
-            const selectedLabel = document.querySelector(`label[for="check-modo-${e.target.id.replace('check-modo-', '')}"]`);
-            if (selectedLabel) {
-                selectedLabel.style.borderColor = 'var(--accent)';
-                selectedLabel.style.background = 'rgba(76, 175, 80, 0.1)';
-                selectedLabel.style.boxShadow = '0 0 12px rgba(76, 175, 80, 0.3)';
-                
-                // Colorear el icono
-                const icon = selectedLabel.querySelector('i');
-                if (icon) icon.style.color = 'var(--accent)';
-                
-                // Colorear el texto fuerte
-                const strong = selectedLabel.querySelector('strong');
-                if (strong) strong.style.color = 'var(--accent)';
-            }
-            
-            // Cerrar con un pequeño retraso
+            const lbl = document.getElementById('label-modo-estudio');
+            if (lbl) lbl.textContent = _MODO_LABELS[e.target.value] || 'Aleatorio';
+            _syncModoModalVisual(e.target.value);
             setTimeout(() => {
                 document.getElementById('modo-estudio-modal').style.display = 'none';
             }, 150);
         });
     });
+
+    // Bienvenida
+    on('#btn-welcome-continue', 'click', (e) => {
+        const target = e.currentTarget.dataset.subject || Perfil.local.getItem('estudiador_asig_actual') || Object.keys(State.get('biblioteca') || {})[0];
+        if (target && typeof cargarAsignatura === 'function') cargarAsignatura(target);
+    });
+    on('#btn-welcome-new-asig', 'click', () => gestionarNuevaAsignatura?.());
+    on('#btn-welcome-import-json', 'click', () => document.getElementById('file-input-unified')?.click());
+    on('#btn-welcome-pomo', 'click', () => abrirModalPomodoro?.());
 
     // Sidebar y navegación
     on('#sidebar-toggle',              'click',  toggleSidebar);
@@ -844,6 +936,7 @@ document.addEventListener('DOMContentLoaded', () => {
     on('#btn-togglepizarra',           'click',  () => Pizarra.toggle());
 
     // Edición
+    on('#btn-nueva-tarjeta',               'click',  () => typeof abrirNuevaTarjeta === 'function' && abrirNuevaTarjeta());
     on('#btn-modoedicionjson',             'click',  abrirEditorAmigable);
     on('#btn-ir-json',                     'click',  modoEdicionJSON);
     on('#btn-guardar-edicion-amigable',    'click',  () => guardarDatosEditorAmigable(true));
@@ -881,37 +974,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (lectura) lectura.checked = !!State.get('modoLectura');
         const radio = document.querySelector(`input[name="radio-modo-estudio"][value="${modoActual}"]`);
         if (radio) radio.checked = true;
-        
-        // Actualizar estilos visuales
-        document.querySelectorAll('#modo-estudio-modal label').forEach(label => {
-            label.style.borderColor = '#333';
-            label.style.background = '#1a1a1a';
-            label.style.boxShadow = 'none';
-            const icon = label.querySelector('i');
-            const strong = label.querySelector('strong');
-            if (icon) icon.style.color = 'var(--surface-4)';
-            if (strong) strong.style.color = '#ccc';
-        });
-        
-        const selectedLabel = document.querySelector(`label[for="check-modo-${modoActual}"]`);
-        if (selectedLabel) {
-            selectedLabel.style.borderColor = 'var(--accent)';
-            selectedLabel.style.background = 'rgba(76, 175, 80, 0.1)';
-            selectedLabel.style.boxShadow = '0 0 12px rgba(76, 175, 80, 0.3)';
-            const icon = selectedLabel.querySelector('i');
-            const strong = selectedLabel.querySelector('strong');
-            if (icon) icon.style.color = 'var(--accent)';
-            if (strong) strong.style.color = 'var(--accent)';
-        }
-        const lecturaLabel = document.querySelector('label[for="check-modo-lectura"]');
-        if (lecturaLabel && State.get('modoLectura')) {
-            lecturaLabel.style.borderColor = 'var(--accent)';
-            lecturaLabel.style.background = 'rgba(76, 175, 80, 0.1)';
-            lecturaLabel.style.boxShadow = '0 0 12px rgba(76, 175, 80, 0.3)';
-            lecturaLabel.querySelector('i')?.style.setProperty('color', 'var(--accent)');
-            lecturaLabel.querySelector('strong')?.style.setProperty('color', 'var(--accent)');
-        }
-        
+        _syncModoModalVisual(modoActual);
         document.getElementById('modo-estudio-modal').style.display = 'flex';
     });
 
@@ -943,13 +1006,20 @@ document.addEventListener('DOMContentLoaded', () => {
     on('#btn-adjpomo',             'click',  () => adjPomo(1));
     on('#btn-adjpomo-2',           'click',  () => adjPomo(-1));
     on('#btn-hidetaskform',        'click',  () => hideTaskForm());
-    on('#btn-savenewtask',         'click',  () => saveNewTask());
+    on('#task-form',               'submit', (e) => { e.preventDefault(); saveNewTask(); });
+    on('#floating-pomo-toggle',    'click',  () => typeof Timer !== 'undefined' && Timer.toggle());
+    on('#floating-pomo-open',      'click',  abrirModalPomodoro);
 
     // Calendario y fechas
     on('#btn-cambiarmes',        'click', () => cambiarMes(-1));
     on('#btn-cambiarmes-2',      'click', () => cambiarMes(1));
+    on('#btn-open-fechas',       'click', abrirFechasModal);
     on('#btn-cerrarfechasmodal', 'click', cerrarFechasModal);
     on('#btn-guardarfechaclave', 'click', guardarFechaClave);
+
+    // Dashboard toolbar
+    on('#btn-gestionar-widgets', 'click', () => typeof WidgetManager !== 'undefined' && WidgetManager.openManagePanel?.());
+    on('#btn-exportar-flojos',   'click', () => typeof DataIO !== 'undefined' && DataIO.exportarInformeFlojos?.());
 
     // Resumen sesión
     on('#btn-cerrarresumensesion', 'click', cerrarResumenSesion);
@@ -1028,9 +1098,6 @@ document.addEventListener('DOMContentLoaded', () => {
     on('#btn-cerrarexamen-4',             'click', cerrarExamen);
     on('#btn-cerrarexamen-5',             'click', cerrarExamen);
     on('#btn-cerrarexamen-6',             'click', cerrarExamen);
-    on('#ex-mode-btn-flash',              'click', () => examenSetMode('flash'));
-    on('#ex-mode-btn-real',               'click', () => examenSetMode('real'));
-    on('#ex-mode-btn-feynman',            'click', () => examenSetMode('feynman'));
     on('#ex-demo',                        'click', probarExamen);
     on('#btn-iniciarexamen',              'click', iniciarExamen);
     on('#ex-f-btn-revelar',              'click', examenFlashRevelar);
@@ -1044,7 +1111,7 @@ document.addEventListener('DOMContentLoaded', () => {
     on('#btn-examenflashpuntuar-2',       'click', () => examenFlashPuntuar(2));
     on('#btn-examenflashpuntuar-3',       'click', () => examenFlashPuntuar(3));
     on('#btn-examenflashpuntuar-4',       'click', () => examenFlashPuntuar(4));
-    on('#btn-examenrealguardarrespuesta', 'input', examenRealGuardarRespuesta);
+    on('#ex-r-respuesta',                 'input', examenRealGuardarRespuesta);
     on('#btn-examenrealanterior',         'click', examenRealAnterior);
     on('#btn-examenrealsiguiente',        'click', examenRealSiguiente);
     on('#btn-examenrealentregar',         'click', examenRealEntregar);
@@ -1075,6 +1142,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Chat IA
     on('#btn-togglechat', 'click',   toggleChat);
     on('#btn-open-chat',  'click',   toggleChat);
+    on('#btn-send-ai',    'click',   () => typeof enviarMensajeIA === 'function' && enviarMensajeIA());
+    on('#btn-chat-clear', 'click',   () => typeof AI !== 'undefined' && AI.limpiarChat?.());
     on('#ai-user-input',  'keydown', (e) => checkEnterIA(e));
 
     // Herramientas de presentación del chat (sin modificar su servicio de IA).
@@ -1095,12 +1164,6 @@ document.addEventListener('DOMContentLoaded', () => {
     omniInput?.addEventListener('input', () => {
         omniInput.style.height = '42px';
         omniInput.style.height = `${Math.min(150, Math.max(42, omniInput.scrollHeight))}px`;
-    });
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && omniWidget && !omniWidget.classList.contains('hidden') && omniWidget.style.display !== 'none') {
-            event.preventDefault();
-            document.getElementById('btn-togglechat')?.click();
-        }
     });
     if (omniWidget && omniLaunch && typeof MutationObserver !== 'undefined') {
         const syncOmniExpanded = () => {
@@ -1269,24 +1332,41 @@ document.addEventListener('DOMContentLoaded', () => {
     on('#btn-cerrarmodalfiltros',   'click',  cerrarModalFiltros);
     on('#btn-cerrarmodalfiltros-2', 'click',  cerrarModalFiltros);
     on('#btn-limpiarfiltros',       'click',  limpiarFiltros);
-    on('#check-filtro-hoy',     'change', () => { toggleIconoFiltro('icon-hoy',        '#C93412'); sincronizarFiltrosAlState(); window.aplicarFiltros(); });
+    on('#check-filtro-hoy',     'change', () => { toggleIconoFiltro('icon-hoy',        'var(--status-red-text)'); sincronizarFiltrosAlState(); window.aplicarFiltros(); });
     on('#btn-document-2',       'click',  () => document.getElementById('check-filtro-hoy').click());
-    on('#check-filtro-nuevas',  'change', () => { toggleIconoFiltro('icon-nuevas',     '#C93412'); sincronizarFiltrosAlState(); window.aplicarFiltros(); });
+    on('#check-filtro-nuevas',  'change', () => { toggleIconoFiltro('icon-nuevas',     'var(--status-red-text)'); sincronizarFiltrosAlState(); window.aplicarFiltros(); });
     on('#btn-document-3',       'click',  () => document.getElementById('check-filtro-nuevas').click());
-    on('#check-filtro-tema',    'change', () => { toggleIconoFiltro('icon-tema',       '#C93412'); sincronizarFiltrosAlState(); window.aplicarFiltros(); });
+    on('#check-filtro-tema',    'change', () => { toggleIconoFiltro('icon-tema',       'var(--status-red-text)'); sincronizarFiltrosAlState(); window.aplicarFiltros(); });
     on('#btn-document-4',       'click',  () => document.getElementById('check-filtro-tema').click());
-    on('#filtro-tema-val',      'input',  sincronizarFiltrosAlState, window.aplicarFiltros);
-    on('#check-filtro-rango',   'change', () => { toggleIconoFiltro('icon-rango',      '#256ca5'); sincronizarFiltrosAlState(); window.aplicarFiltros(); });
+    const syncAndApply = () => { sincronizarFiltrosAlState(); window.aplicarFiltros(); };
+    on('#filtro-tema-val',      'input',  syncAndApply);
+    on('#check-filtro-rango',   'change', () => { toggleIconoFiltro('icon-rango',      'var(--status-blue-text)'); syncAndApply(); });
     on('#btn-document-5',       'click',  () => document.getElementById('check-filtro-rango').click());
-    on('#filtro-rango-val',     'input',  sincronizarFiltrosAlState, window.aplicarFiltros);
-    on('#check-filtro-tipo',    'change', () => { toggleIconoFiltro('icon-tipo',       '#C93412'); sincronizarFiltrosAlState(); window.aplicarFiltros(); });
+    on('#filtro-rango-val',     'input',  syncAndApply);
+    on('#check-filtro-tipo',    'change', () => { toggleIconoFiltro('icon-tipo',       'var(--status-red-text)'); syncAndApply(); });
     on('#btn-document-6',       'click',  () => document.getElementById('check-filtro-tipo').click());
-    on('#check-filtro-dificultad','change',() => { toggleIconoFiltro('icon-dificultad','#C93412'); sincronizarFiltrosAlState(); window.aplicarFiltros(); });
+    on('#check-filtro-dificultad','change',() => { toggleIconoFiltro('icon-dificultad','var(--status-red-text)'); syncAndApply(); });
     on('#btn-document-7',       'click',  () => document.getElementById('check-filtro-dificultad').click());
-    on('#check-dif-1', 'change', sincronizarFiltrosAlState, window.aplicarFiltros);
-    on('#check-dif-2', 'change', sincronizarFiltrosAlState, window.aplicarFiltros);
-    on('#check-dif-3', 'change', sincronizarFiltrosAlState, window.aplicarFiltros);
-    on('#check-dif-4', 'change', sincronizarFiltrosAlState, window.aplicarFiltros);
+    on('#check-dif-1', 'change', syncAndApply);
+    on('#check-dif-2', 'change', syncAndApply);
+    on('#check-dif-3', 'change', syncAndApply);
+    on('#check-dif-4', 'change', syncAndApply);
+
+    // Cierre al hacer clic en el fondo (backdrop) de los modales principales
+    [
+        ['ajustes-modal',      () => UI?.cerrarAjustes?.()],
+        ['pomodoro-modal',     () => typeof cerrarModalPomodoro === 'function' && cerrarModalPomodoro()],
+        ['fechas-modal',       () => typeof cerrarFechasModal === 'function' && cerrarFechasModal()],
+        ['modal-amigos',       () => typeof cerrarModalAmigos === 'function' && cerrarModalAmigos()],
+        ['modal-filtros',      () => typeof cerrarModalFiltros === 'function' && cerrarModalFiltros()],
+        ['modal-montecarlo',   () => Util.toggleModal('modal-montecarlo', false)],
+        ['modo-estudio-modal', () => Util.toggleModal('modo-estudio-modal', false)]
+    ].forEach(([id, closeFn]) => {
+        const modalEl = document.getElementById(id);
+        modalEl?.addEventListener('click', (e) => {
+            if (e.target === modalEl) closeFn();
+        });
+    });
     on('#btn-restaurar-widgets', 'click', () => {
         if (typeof WidgetManager !== 'undefined' && WidgetManager.restaurarWidgets) {
             if (confirm("¿Restaurar orden y visibilidad original de los widgets?")) {

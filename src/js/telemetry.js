@@ -6,22 +6,6 @@
 
 const Telemetry = (() => {
 
-    
-    async function updateCurvaOlvidoWidget() {
-        try {
-            const data = await OlvidoAnalytics.procesarCurvaOlvido();
-            // Filtramos para exigir un tamaño muestral mínimo por intervalo de tiempo
-            const datosValidos = data.filter(d => d.n > 3); 
-            
-            if (typeof UI !== 'undefined' && UI.updateCurvaOlvido) {
-                UI.updateCurvaOlvido(datosValidos);
-            }
-        } catch (e) {
-            console.error("Error orquestando Curva de Olvido:", e);
-        }
-    }
-
-    
     function updateDashboard() {
         const asig = State.get('nombreAsignaturaActual');
         
@@ -150,10 +134,13 @@ async function lanzarSimulacionMonteCarlo(config) {
             maxPeso: config.maxPeso,
             fechaExamen: config.fechaExamen,
             simulaciones: config.simulaciones,
+            estresMedia: config.estresMedia,
+            estresStd: config.estresStd,
+            proyectarDecaimiento: config.proyectarDecaimiento,
             reglas: config.reglas || []
         };
 
-        const resultadoBase = Domain.calcularProbabilidadExito(tarjetasTotales, configSim);
+        const resultadoBase = Domain.calcularProbabilidadExito(subsetObjetivo, configSim);
 
         State.batch(() => {
             const todos = State.get('resultadosMonteCarlo') || {};
@@ -196,7 +183,7 @@ async function lanzarSimulacionMonteCarlo(config) {
                 }
 
                 const tarjeta = candidatos[idx];
-                const tarjetasModificadas = tarjetasTotales.map(t =>
+                const tarjetasModificadas = subsetObjetivo.map(t =>
                     t.id === tarjeta.id
                         ? { ...t, fsrs_stability: 1000, UltimoRepaso: Domain.getFechaHoy() }
                         : t
@@ -413,25 +400,28 @@ async function lanzarSimulacionMonteCarlo(config) {
     function editarProgresoManual() {
         const asigKey = State.get('nombreAsignaturaActual') || "General";
         const asigNorm = asigKey.trim();
-        
+        const todayStr = Domain.getFechaHoy();
+
         let todayLog = JSON.parse(Perfil.local.getItem('pomo_log_today') || '{"date":"","count":0, "details":{}}');
+        if (todayLog.date !== todayStr) {
+            todayLog = { date: todayStr, count: 0, details: {} };
+        }
         const keyBuscada = Object.keys(todayLog.details || {}).find(k => k.toLowerCase() === asigNorm.toLowerCase()) || asigNorm;
         const valorActual = (todayLog.details && todayLog.details[keyBuscada]) || 0;
 
         const nuevoValor = prompt(`Corregir pomodoros de hoy para ${asigKey}:`, valorActual);
-        
+
         if (nuevoValor !== null) {
-            const intVal = parseInt(nuevoValor);
+            const intVal = parseInt(nuevoValor, 10);
             if (!isNaN(intVal) && intVal >= 0) {
                 const diferencia = intVal - valorActual;
                 if (!todayLog.details) todayLog.details = {};
                 todayLog.details[keyBuscada] = intVal;
-                
-                todayLog.count += diferencia;
-                if(todayLog.count < 0) todayLog.count = 0; 
+                todayLog.date = todayStr;
+                todayLog.count = Math.max(0, (todayLog.count || 0) + diferencia);
 
                 Perfil.local.setItem('pomo_log_today', JSON.stringify(todayLog));
-                updateDashboard(); 
+                updateDashboard();
             }
         }
     }
@@ -454,7 +444,11 @@ async function lanzarSimulacionMonteCarlo(config) {
 
         const todayLog = JSON.parse(Perfil.local.getItem('pomo_log_today') || '{"count":0, "details":{}}');
         const asigKey = asig.toLowerCase().trim();
-        if (todayLog.details && (todayLog.details[asigKey] > 0 || todayLog.details["general"] > 0)) {
+        const pomoHoyParaAsig = todayLog.date === todayStr && Object.entries(todayLog.details || {}).some(([k, v]) => {
+            const kn = k.toLowerCase().trim();
+            return v > 0 && (kn === asigKey || kn === 'general');
+        });
+        if (pomoHoyParaAsig) {
             doneMap[todayStr] = true;
         }
 
@@ -538,9 +532,10 @@ async function lanzarSimulacionMonteCarlo(config) {
         let deudaDesglose = { nuevas:0, learning:0, repasoNormal:0, criticas:0 };
 
         bib[asigActual].forEach(c => {
-            if (!c.ProximoRepaso || fechaValor(c.ProximoRepaso) > todayVal) return;
-
             const isNew = c.fsrs_state === 'new' || (!c.fsrs_state && !c.UltimoRepaso);
+            if (c.ProximoRepaso && fechaValor(c.ProximoRepaso) > todayVal) return;
+            if (!c.ProximoRepaso && !isNew) return;
+
             if (isNew) {
                 deudaTotal += 1.0; contadores.nuevas++; deudaDesglose.nuevas += 1.0;
             } else if (c.fsrs_state === 'learning') {

@@ -64,12 +64,36 @@ const FEYNMAN = (() => {
             objetivoPrioritario:objetivos.some(o=>o.id===objetivoElegido)?objetivoElegido:(objetivos.find(o=>o.estado==='pendiente'&&o.prioridad==='esencial')||objetivos[0]).id,
             verificado:reparacion&&!errorGrave,notaComprobacion:str(data.comentario_comprobacion,280)};
     }
+    function _tieneCredencialesIA() {
+        const prov = State.get('iaProveedor') || 'groq';
+        if (prov === 'openrouter') return !!State.get('openRouterApiKey');
+        return !!(State.get('groqApiKey') || State.get('groqProxyUrl'));
+    }
+
     async function ia(messages,signal){
-        const key=State.get('groqApiKey'), proxy=State.get('groqProxyUrl');
-        if(!key&&!proxy)throw Error('Configura una API Key o un proxy de IA en Ajustes.');
-        const headers={'Content-Type':'application/json'};if(key)headers.Authorization=`Bearer ${key}`;
-        const r=await fetch(proxy||'https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers,signal,
-            body:JSON.stringify({model:State.get('iaModel')||'llama-3.3-70b-versatile',messages,temperature:0.2,response_format:{type:'json_object'}})});
+        const prov = State.get('iaProveedor') || 'groq';
+        const model = State.get('iaModel') || (prov === 'openrouter' ? '' : 'llama-3.3-70b-versatile');
+        let endpoint, headers;
+        if (prov === 'openrouter') {
+            const orKey = State.get('openRouterApiKey');
+            if (!orKey) throw Error('Configura tu API Key de OpenRouter en Ajustes.');
+            if (!model) throw Error('Selecciona un modelo de OpenRouter en Ajustes.');
+            endpoint = 'https://openrouter.ai/api/v1/chat/completions';
+            headers = {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${orKey}`,
+                'HTTP-Referer': typeof location !== 'undefined' ? location.origin : '',
+                'X-Title': 'Estudiador'
+            };
+        } else {
+            const key=State.get('groqApiKey'), proxy=State.get('groqProxyUrl');
+            if(!key&&!proxy)throw Error('Configura una API Key o un proxy de IA en Ajustes.');
+            headers={'Content-Type':'application/json'};if(key)headers.Authorization=`Bearer ${key}`;
+            endpoint=proxy||'https://api.groq.com/openai/v1/chat/completions';
+        }
+        const body={model,messages,temperature:0.2};
+        if (prov !== 'openrouter') body.response_format={type:'json_object'};
+        const r=await fetch(endpoint,{method:'POST',headers,signal,body:JSON.stringify(body)});
         if(!r.ok)throw Error(`HTTP ${r.status} en el servicio IA`);
         const data=await r.json(), raw=data?.choices?.[0]?.message?.content;
         if(typeof raw!=='string')throw Error('Respuesta de IA vacía');
@@ -95,7 +119,7 @@ const FEYNMAN = (() => {
     }
     function iniciar({tarjetas,config={},personaje='abuelo',reto='libre'}={}){
         if(!Array.isArray(tarjetas)||!tarjetas.length)return false;
-        if(!State.get('groqApiKey')&&!State.get('groqProxyUrl')){if(typeof alert==='function')alert('Configura Groq API Key o Proxy para utilizar Feynman.');return false;}
+        if(!_tieneCredencialesIA()){if(typeof Toast!=='undefined')Toast.show('Configura una API Key (Groq o OpenRouter) o Proxy en Ajustes para Feynman.','warning');else if(typeof alert==='function')alert('Configura Groq/OpenRouter API Key o Proxy para utilizar Feynman.');return false;}
         cancelar();
         sesion={fase:'preparando',personajeId:PERSONAJES[personaje]?personaje:'abuelo',reto:RETOS[reto]?reto:'libre',tarjetas:tarjetas.map(t=>({...t})),config:{...config},indice:0,
             registros:tarjetas.map(t=>({idTarjeta:idTarjeta(t),historial:[],objetivos:[],preparado:false,cobertura:0,comprension:'pendiente',calidad:null,errores:[],errorGrave:false,feedback:'',turnos:0,pendiente:'',finalizada:false,verificacion:'',ultimoPersonaje:null,memoriaRegistrada:false})),

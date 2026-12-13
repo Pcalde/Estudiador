@@ -128,11 +128,11 @@ Devuelve ÚNICAMENTE las preguntas reparadas en el formato DSL especificado, sin
 
     function _abrirAdvertenciaPreguntasInsuficientes(numEsperado, numDisponibles, onContinuar, onReintentar) {
         const overlay = document.createElement('div');
-        overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.8); z-index:9999999; display:flex; align-items:center; justify-content:center;';
+        overlay.style.cssText = 'position:fixed; inset:0; background:color-mix(in srgb, var(--bg-color) 80%, transparent); z-index:9999999; display:flex; align-items:center; justify-content:center;';
 
         overlay.innerHTML = `
             <div style="background:var(--card-bg); width:500px; max-width:90vw; border-radius:12px; border:1px solid var(--border); padding:20px; display:flex; flex-direction:column; gap:12px;">
-                <h4 style="margin:0; color:var(--accent);"><i class="fa-solid fa-triangle-exclamation"></i> Preguntas insuficientes</h4>
+                <h4 style="margin:0; color:var(--accent-text);"><i class="fa-solid fa-triangle-exclamation"></i> Preguntas insuficientes</h4>
                 <p style="font-size:0.9em; color:var(--text-main); margin:0;">
                     Se solicitaron <strong>${numEsperado}</strong> preguntas, pero solo <strong>${numDisponibles}</strong> superaron la validación de sintaxis.
                 </p>
@@ -141,7 +141,7 @@ Devuelve ÚNICAMENTE las preguntas reparadas en el formato DSL especificado, sin
                 </p>
                 <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:10px;">
                     <button id="test-reintentar" style="padding:8px 16px; background:transparent; border:1px solid var(--border); color:var(--text-muted); border-radius:6px; cursor:pointer;"><i class="fa-solid fa-rotate-right"></i> Reintentar generación</button>
-                    <button id="test-continuar" style="padding:8px 16px; background:var(--accent); border:none; color:#000; border-radius:6px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-play"></i> Continuar con ${numDisponibles}</button>
+                    <button id="test-continuar" style="padding:8px 16px; background:var(--accent); border:none; color:var(--on-accent); border-radius:6px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-play"></i> Continuar con ${numDisponibles}</button>
                 </div>
             </div>`;
         document.body.appendChild(overlay);

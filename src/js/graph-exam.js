@@ -159,10 +159,14 @@ const GraphExam = (() => {
         page = 'config';
         const root = $('ex-graph-slot');
         if (!root) return;
+        const mainAsig = $('ex-asig')?.value;
         config.asig = selectedSubject();
         const pool = poolFor(config.asig);
         const n = counts(pool);
-        root.innerHTML = `<fieldset class="exam-quiz-choice-group"><legend>Tipos de ejercicios</legend>
+        const notaAll = mainAsig === 'ALL' && config.asig
+            ? `<p class="graph-exam-note">El examen de relaciones usa una asignatura concreta: se evaluará el mapa de <strong>${escapeHtml(config.asig)}</strong>.</p>`
+            : '';
+        root.innerHTML = `${notaAll}<fieldset class="exam-quiz-choice-group"><legend>Tipos de ejercicios</legend>
             <div class="exam-quiz-choices graph-exam-type-grid">${Object.keys(MODES).map(key => typeCard(key,n[key])).join('')}</div></fieldset>
             <fieldset class="exam-quiz-choice-group"><legend>Corrección</legend>
             <div class="exam-quiz-choices graph-exam-evaluator-grid">
@@ -453,7 +457,8 @@ DATOS: ${JSON.stringify({ modo: q.type, pregunta: promptText(q),
         if (!button) return;
         const id = button.id;
         if (page === 'correction' && id === 'btn-cerrarexamen-5') {
-            event.preventDefault(); event.stopImmediatePropagation(); close();
+            event.preventDefault(); event.stopImmediatePropagation();
+            if (typeof window.cerrarExamen === 'function') window.cerrarExamen(); else close();
         } else if (page === 'correction' && id === 'ex-c-btn-nota') {
             event.preventDefault(); event.stopImmediatePropagation();
             if (session.questions.some(q => q.grade === null)) { warning('Valora todas las respuestas antes de ver la nota final.'); return; }
@@ -462,7 +467,8 @@ DATOS: ${JSON.stringify({ modo: q.type, pregunta: promptText(q),
             event.preventDefault(); event.stopImmediatePropagation();
             session = null; page = 'config'; EXAM.mostrarVista('examen-config'); renderConfig();
         } else if (page === 'results' && id === 'btn-cerrarexamen-6') {
-            event.preventDefault(); event.stopImmediatePropagation(); close();
+            event.preventDefault(); event.stopImmediatePropagation();
+            if (typeof window.cerrarExamen === 'function') window.cerrarExamen(); else close();
         }
     }, true);
     function close() {

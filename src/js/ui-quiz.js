@@ -6,9 +6,9 @@
 const UI_Quiz = (() => {
 
     const DIFICULTADES = {
-        'recluta':   { label: 'RECLUTA',   icon: 'fa-person-military-rifle', color: '#4CAF50', desc: 'Preguntas directas y conceptuales' },
-        'curtido':   { label: 'CURTIDO',   icon: 'fa-person-military-pointing', color: '#FF9800', desc: 'Aplicación práctica y análisis' },
-        'veterano':  { label: 'VETERANO',  icon: 'fa-skull-crossbones', color: '#f44336', desc: 'Casos complejos y excepciones' }
+        'recluta':   { label: 'RECLUTA',   icon: 'fa-person-military-rifle', color: 'var(--status-green)', desc: 'Preguntas directas y conceptuales' },
+        'curtido':   { label: 'CURTIDO',   icon: 'fa-person-military-pointing', color: 'var(--status-yellow)', desc: 'Aplicación práctica y análisis' },
+        'veterano':  { label: 'VETERANO',  icon: 'fa-skull-crossbones', color: 'var(--status-red)', desc: 'Casos complejos y excepciones' }
     };
     const TIPOS_COLORES = { 'Definición':'#c40202', 'Teorema':'#1e4fb2', 'Proposición':'#16a116', 'Lema':'#3b9c67', 'Corolario':'#00bcd4', 'Axioma':'#9c27b0', 'Observación':'#7242A3', 'Nota':'#9e9e9e', 'Ejemplo':'#3db370', 'Ejercicio':'#ff8c00' };
 
@@ -96,10 +96,15 @@ const UI_Quiz = (() => {
             document.getElementById('quiz-desde').innerHTML = '<option value="">Principio</option>' + opciones;
             document.getElementById('quiz-hasta').innerHTML = '<option value="">Final</option>' + opciones;
             const tipos = [...new Set(tarjetas.map(card => card.Tipo).filter(Boolean))].sort();
-            document.getElementById('quiz-tipos-grid').innerHTML = tipos.map(tipo => {
-                const color = State.get('tiposTarjeta')?.[tipo]?.color || TIPOS_COLORES[tipo] || '#888';
-                return `<label class="exam-quiz-type" style="--type-color:${color}"><input type="checkbox" name="quiz-tipo" value="${escapeHtml(String(tipo))}" checked> ${escapeHtml(String(tipo))}</label>`;
-            }).join('') || '<span>Sin tipos disponibles</span>';
+            const tiposGrid = document.getElementById('quiz-tipos-grid');
+            if (tiposGrid) {
+                tiposGrid.innerHTML = tipos.map(tipo => {
+                    const color = State.get('tiposTarjeta')?.[tipo]?.color || TIPOS_COLORES[tipo] || '#888';
+                    return `<label class="exam-quiz-type" style="--type-color:${color}"><input type="checkbox" name="quiz-tipo" value="${escapeHtml(String(tipo))}" checked> ${escapeHtml(String(tipo))}</label>`;
+                }).join('') || '<span>Sin tipos disponibles</span>';
+                const fs = tiposGrid.closest('fieldset');
+                if (fs) fs.style.display = tipos.length ? '' : 'none';
+            }
             const temas = [...new Set(tarjetas.map(card => card.Tema).filter(Boolean))].sort((a, b) => Number(a) - Number(b));
             const apartados = [...new Set(tarjetas.map(card => card.Apartado).filter(Boolean))].sort();
             const pintar = (nombre, valores, etiqueta) => valores.length ? valores.map(valor => {
@@ -137,7 +142,7 @@ const UI_Quiz = (() => {
             </label>`).join('');
         mostrar('quiz-pregunta', `
             ${cabecera('Tipo Test', `Pregunta ${idx + 1} de ${total}`)}
-            <div class="exam-question-progress"><div class="exam-progress-track"><div class="exam-progress-fill" style="width:${((idx + 1) / total) * 100}%"></div></div><span>P ${idx + 1}/${total}</span></div>
+            <div class="exam-question-progress"><div class="exam-progress-track"><div class="exam-progress-fill" style="width:${((idx + 1) / total) * 100}%"></div></div></div>
             <nav class="exam-question-nav" aria-label="Navegación entre preguntas">${Array.from({length:total}, (_,i) => `<button type="button" class="exam-question-dot ${i === idx ? 'current' : ''} ${State.get('quizEstado')?.respuestas?.[i] !== undefined ? 'answered' : ''}" data-quiz-ir="${i}" aria-label="Pregunta ${i+1}" ${i === idx ? 'aria-current="step"' : ''}>${i+1}</button>`).join('')}</nav>
             <fieldset class="exam-quiz-options"><legend>${escapeHtml(pregunta.pregunta)}</legend>${opciones}</fieldset>
             <footer class="exam-quiz-controls">

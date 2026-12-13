@@ -13,7 +13,7 @@ const Parser = (() => {
         "complejos": "\\mathbb{C}", "rn": "\\mathbb{R}^n", "rem": "\\mathbb{R}^m",
         "Acirc": "\\overset{\\circ}{A}", "bola": "\\mathcal{B}(x,\\delta)", "sucesion": "\\lbrace a_n \\rbrace_{\\mathbb{N}}",
         "suma": "\\sum a_n", "sucfun": "\\lbrace f_n \\rbrace", "serfun": "\\sum\\limits_{n\\geq 1} f_n(x)",
-        "matriz": "\\mathcal{M}_{m\\times n}(\\mathbb{R})", "pmatriz": "\\begin{pmatrix}#1\\end{pmatrix}"
+        "matriz": "\\mathcal{M}_{m\\times n}(\\mathbb{R})"
     };
 
     const CMD_MAP_JS = {
@@ -26,9 +26,10 @@ const Parser = (() => {
         if (!input) return "";
         let text = input;
         Object.keys(LATEX_MACROS).forEach(macro => {
-            const regex = new RegExp(`\\\\${macro}\\b`, 'g');
+            const regex = new RegExp(`\\\\${macro}(?![a-zA-Z])`, 'g');
             text = text.replace(regex, LATEX_MACROS[macro]);
         });
+        text = text.replace(/\\pmatriz\{([^}]*)\}/g, (_, body) => `\\begin{pmatrix}${body}\\end{pmatrix}`);
         text = text.replace(/\\mathbb{([A-Z])}/g, (m, c) => `\\mathbb{${c}}`);
         text = text.replace(/\\mathcal{([A-Z])}/g, (m, c) => `\\mathcal{${c}}`);
         return text;
@@ -166,7 +167,7 @@ const Parser = (() => {
         let lastCardRef = null;
         let cursor = 0;
         const len = rawInput.length;
-        const demoKeywords = ['demop', 'demot', 'democ', 'demol', 'proof', 'demostracion'];
+        const demoKeywords = ['demop', 'demot', 'democ', 'demol', 'proof', 'demostracion', 'demostración'];
 
         while (cursor < len) {
             if (/\s/.test(rawInput[cursor])) { cursor++; continue; }

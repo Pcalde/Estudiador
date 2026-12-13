@@ -31,9 +31,12 @@ const Pizarra = (() => {
         canvas.addEventListener('touchstart', (e) => { e.preventDefault(); aplicarContextoActual(); iniciarTrazo(...getCoordsTactil(e)); }, { passive: false });
         canvas.addEventListener('touchmove',  (e) => { e.preventDefault(); moverTrazo(...getCoordsTactil(e)); }, { passive: false });
         canvas.addEventListener('touchend',   () => finalizarTrazo());
+        canvas.addEventListener('touchcancel',() => finalizarTrazo());
 
         document.addEventListener('keydown', (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !canvas.classList.contains('hidden')) {
+            const tag = e.target?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+            if ((e.ctrlKey || e.metaKey) && e.key?.toLowerCase() === 'z' && !canvas.classList.contains('hidden')) {
                 e.preventDefault();
                 undo();
             }
@@ -46,10 +49,16 @@ const Pizarra = (() => {
         canvas.height = window.innerHeight;
         if (img && img !== 'data:,') {
             const image = new Image();
-            image.onload = () => ctx.drawImage(image, 0, 0);
+            image.onload = () => {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.globalAlpha = 1;
+                ctx.drawImage(image, 0, 0);
+                aplicarContextoActual();
+            };
             image.src = img;
+        } else {
+            aplicarContextoActual();
         }
-        aplicarContextoActual();
     }
 
     function aplicarContextoActual() {
@@ -117,7 +126,7 @@ const Pizarra = (() => {
         ['lapiz', 'resaltador', 'linea', 'borrador'].forEach(m => {
             const btn = document.getElementById('pz-btn-' + m);
             if (btn) {
-                btn.style.background   = (m === modo) ? 'var(--surface-4)' : '#333';
+                btn.style.background   = (m === modo) ? 'var(--surface-4)' : 'var(--surface-2)';
                 btn.style.borderColor  = (m === modo) ? 'var(--accent)' : 'var(--surface-4)';
             }
         });
@@ -128,11 +137,26 @@ const Pizarra = (() => {
         colorLapiz = c;
         const picker = document.getElementById('pizarra-color');
         if (picker) picker.value = c;
-        ['amarillo', 'blanco', 'cyan', 'salmon', 'verde'].forEach(nombre => {
+        const swatches = {
+            amarillo: '#ffff00',
+            blanco: '#ffffff',
+            cyan: '#00e5ff',
+            salmon: '#ff6b6b',
+            verde: '#69ff47'
+        };
+        const norm = String(c || '').toLowerCase();
+        Object.entries(swatches).forEach(([nombre, hex]) => {
             const el = document.getElementById('pz-color-' + nombre);
-            if (el) el.style.borderColor = 'var(--surface-4)';
+            if (!el) return;
+            const active = hex === norm;
+            el.classList.toggle('pz-swatch-active', active);
+            el.style.borderColor = active ? 'var(--accent)' : 'var(--surface-4)';
         });
-        if (modoPizarra !== 'borrador') aplicarContextoActual();
+        if (modoPizarra === 'borrador') {
+            setModo('lapiz');
+        } else {
+            aplicarContextoActual();
+        }
     }
 
     function setGrosor(g) { grosorLapiz = parseInt(g); aplicarContextoActual(); }

@@ -4,10 +4,9 @@
 // ════════════════════════════════════════════════════════════════
 
 function abrirModalFiltros() {
-    const grid       = document.getElementById('filtro-tipo-grid');
+    const grid        = document.getElementById('filtro-tipo-grid');
     const tiposConfig = State.get('tiposTarjeta') || {};
 
-    // Construir chips de tipo solo la primera vez
     if (grid && grid.children.length === 0) {
         Object.entries(tiposConfig).forEach(([t, config]) => {
             const c   = config.color;
@@ -24,20 +23,24 @@ function abrirModalFiltros() {
             cb.style.accentColor = c;
             cb.onchange = () => {
                 lbl.style.background = cb.checked ? `${c}30` : `${c}15`;
-                if (typeof window.aplicarFiltros === 'function') {
-    sincronizarFiltrosAlState(); 
-    window.aplicarFiltros();
-}
+                sincronizarFiltrosAlState();
+                if (typeof window.aplicarFiltros === 'function') window.aplicarFiltros();
             };
             lbl.appendChild(cb);
             lbl.appendChild(document.createTextNode(t));
             grid.appendChild(lbl);
         });
     }
+    const modalCount = document.getElementById('contador-filtro-modal');
+    if (modalCount) modalCount.textContent = `${(State.get('colaEstudio') || []).length} tarjetas`;
     Util.toggleModal('modal-filtros', true);
 }
 
 function cerrarModalFiltros() {
+    if (typeof window.aplicarFiltros === 'function') {
+        sincronizarFiltrosAlState();
+        window.aplicarFiltros();
+    }
     Util.toggleModal('modal-filtros', false);
 }
 
@@ -49,6 +52,39 @@ function toggleIconoFiltro(iconId, activeColor) {
     const checked = document.getElementById(cbId)?.checked;
     const icon    = document.getElementById(iconId);
     if (icon) icon.style.color = checked ? activeColor : 'var(--surface-4)';
+}
+
+function quitarFiltroIndividual(key) {
+    if (key === 'mode') {
+        if (typeof window.setModoEstudio === 'function') window.setModoEstudio('aleatorio');
+        return;
+    }
+    const cb = document.getElementById(`check-filtro-${key}`);
+    if (cb) cb.checked = false;
+    const icon = document.getElementById(`icon-${key}`);
+    if (icon) icon.style.color = 'var(--surface-4)';
+    if (key === 'tema') {
+        const inp = document.getElementById('filtro-tema-val');
+        if (inp) inp.value = '';
+    } else if (key === 'rango') {
+        const inp = document.getElementById('filtro-rango-val');
+        if (inp) inp.value = '';
+    } else if (key === 'dificultad') {
+        ['1', '2', '3', '4'].forEach(n => {
+            const el = document.getElementById(`check-dif-${n}`);
+            if (el) el.checked = false;
+        });
+    } else if (key === 'tipo') {
+        const tiposConfig = State.get('tiposTarjeta') || {};
+        document.querySelectorAll('#filtro-tipo-grid input').forEach(c => {
+            c.checked = false;
+            const lbl = c.closest('label');
+            const color = tiposConfig[c.value]?.color || '#888';
+            if (lbl) lbl.style.background = `${color}15`;
+        });
+    }
+    sincronizarFiltrosAlState();
+    if (typeof window.aplicarFiltros === 'function') window.aplicarFiltros();
 }
 
 function limpiarFiltros() {
@@ -78,8 +114,13 @@ function limpiarFiltros() {
         if (lbl) lbl.style.background = `${color}15`;
     });
 
+    if ((State.get('modoEstudio') || 'aleatorio') === 'montecarlo' && typeof window.setModoEstudio === 'function') {
+        window.setModoEstudio('aleatorio');
+        return;
+    }
+
     if (typeof window.aplicarFiltros === 'function') {
-        sincronizarFiltrosAlState(); 
+        sincronizarFiltrosAlState();
         window.aplicarFiltros();
     }
 }
@@ -91,3 +132,8 @@ function toggleFiltrosUI() {
 function sincronizarFiltrosAlState() {
     State.set('filtrosActivos', UI.getEstadoFiltros());
 }
+
+if (typeof CommandRegistry !== 'undefined') {
+    CommandRegistry.register('quitarFiltro', ({ key }) => quitarFiltroIndividual(key));
+}
+window.quitarFiltroIndividual = quitarFiltroIndividual;

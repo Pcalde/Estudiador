@@ -178,7 +178,7 @@ const AudioManager = (() => {
         _previewSource = track;
         track.currentTime = 0;
         track.play().catch(e => Logger.warn(`Preview error [${trackId}]:`, e));
-        Logger.info(`🔊 Preview: ${trackId} [Cat: ${category}] (vol: ${settings.volume}%, pitch: ${settings.pitch})`);
+        Logger.info(`Preview: ${trackId} [Cat: ${category}] (vol: ${settings.volume}%, pitch: ${settings.pitch})`);
     }
 
     function _previewLimited(trackId, seconds = 10) {
@@ -198,7 +198,7 @@ const AudioManager = (() => {
         _previewSource = track;
         track.currentTime = 0;
         track.play().catch(e => Logger.warn(`Preview error [${trackId}]:`, e));
-        Logger.info(`🔊 Preview (${seconds}s): ${trackId}`);
+        Logger.info(`Preview (${seconds}s): ${trackId}`);
         setTimeout(() => { if (_previewSource === track) { track.pause(); track.currentTime = 0; _previewSource = null; } }, seconds * 1000);
     }
 

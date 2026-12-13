@@ -9,10 +9,16 @@ const Amigos = (() => {
     const _db   = () => window._fbDB || null;
     const _user = () => State.get('currentUser');
 
+    let _enviandoSolicitud = false;
+    const _notify = (msg, type = 'info') => {
+        if (typeof Toast !== 'undefined' && Toast.show) Toast.show(msg, type);
+        else alert(msg);
+    };
+
     // ── Modal ─────────────────────────────────────────────────────
 
     function abrirModal() {
-        if (!_user()) return alert('Debes iniciar sesión para usar esta función.');
+        if (!_user()) return _notify('Debes iniciar sesión para usar esta función.', 'warning');
         document.getElementById('modal-amigos').classList.remove('hidden');
         cargarPanel();
     }
@@ -46,7 +52,8 @@ const Amigos = (() => {
             const compartidas = [];
             compartidasSnap.forEach(doc => {
                 const d = doc.data();
-                compartidas.push({ id: doc.id, fromEmail: d.fromEmail, subjectName: d.subjectName, cardsCount: d.cards.length });
+                const cardsCount = Array.isArray(d.cards) ? d.cards.length : 0;
+                compartidas.push({ id: doc.id, fromEmail: d.fromEmail, subjectName: d.subjectName, cardsCount });
             });
 
             UI.renderPanelAmigos({ solicitudes, amigos, compartidas });
@@ -60,29 +67,38 @@ const Amigos = (() => {
     // ── Solicitudes ───────────────────────────────────────────────
 
     async function enviarSolicitud() {
+        if (_enviandoSolicitud) return;
         const user  = _user();
-        const email = (document.getElementById('input-nuevo-amigo')?.value || '').trim().toLowerCase();
+        const input = document.getElementById('input-nuevo-amigo');
+        const email = (input?.value || '').trim().toLowerCase();
 
-        if (!email)                 return alert('Escribe un email.');
-        if (email === user.email)   return alert('No puedes añadirte a ti mismo.');
+        if (!email)               return _notify('Escribe un email.', 'warning');
+        if (!user)                return _notify('Debes iniciar sesión.', 'warning');
+        if (email === user.email) return _notify('No puedes añadirte a ti mismo.', 'warning');
 
-        const indexDoc = await _db().collection('emailIndex').doc(email).get();
-        if (!indexDoc.exists) return alert(`No se encontró ningún usuario con el correo "${email}".`);
+        _enviandoSolicitud = true;
+        try {
+            const indexDoc = await _db().collection('emailIndex').doc(email).get();
+            if (!indexDoc.exists) return _notify(`No se encontró ningún usuario con el correo "${email}".`, 'warning');
 
-        const toUid = indexDoc.data().uid;
-        const existing = await _db().collection('friendRequests')
-            .where('fromUid', '==', user.uid).where('toUid', '==', toUid).get();
-        if (!existing.empty) return alert('Ya has enviado una solicitud o ya sois amigos.');
+            const toUid = indexDoc.data().uid;
+            const existing = await _db().collection('friendRequests')
+                .where('fromUid', '==', user.uid).where('toUid', '==', toUid).get();
+            if (!existing.empty) return _notify('Ya has enviado una solicitud o ya sois amigos.', 'info');
 
-        await _db().collection('friendRequests').add({
-            fromUid:   user.uid, fromEmail: user.email,
-            toEmail:   email,    toUid,
-            status:    'pending',
-            timestamp: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        alert(`¡Solicitud enviada a ${email}!`);
-        if (document.getElementById('input-nuevo-amigo')) {
-            document.getElementById('input-nuevo-amigo').value = '';
+            await _db().collection('friendRequests').add({
+                fromUid:   user.uid, fromEmail: user.email,
+                toEmail:   email,    toUid,
+                status:    'pending',
+                timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            _notify(`¡Solicitud enviada a ${email}!`, 'success');
+            if (input) input.value = '';
+        } catch (e) {
+            Logger.error('Amigos.enviarSolicitud:', e);
+            _notify('Error al enviar la solicitud. Revisa tu conexión.', 'error');
+        } finally {
+            _enviandoSolicitud = false;
         }
     }
 
@@ -92,7 +108,7 @@ const Amigos = (() => {
             cargarPanel();
         } catch (e) {
             Logger.error('Amigos.aceptarSolicitud:', e);
-            alert('Error al aceptar la solicitud.');
+            _notify('Error al aceptar la solicitud.', 'error');
         }
     }
 
@@ -103,7 +119,7 @@ const Amigos = (() => {
             cargarPanel();
         } catch (e) {
             Logger.error('Amigos.rechazarSolicitud:', e);
-            alert('Error al rechazar.');
+            _notify('Error al rechazar.', 'error');
         }
     }
 
@@ -114,7 +130,7 @@ const Amigos = (() => {
             cargarPanel();
         } catch (e) {
             Logger.error('Amigos.eliminarAmigo:', e);
-            alert('Error al eliminar.');
+            _notify('Error al eliminar.', 'error');
         }
     }
 
@@ -148,7 +164,8 @@ const Amigos = (() => {
     async function compartir(toEmail, nombreAsig) {
         const CAMPOS_PRIVADOS = [
             'UltimoRepaso', 'ProximoRepaso', 'EtapaRepaso', 'IndiceGlobal',
-            'fsrs_state', 'fsrs_stability', 'fsrs_difficulty', 'review_log'
+            'fsrs_state', 'fsrs_stability', 'fsrs_difficulty', 'fsrs_lapses',
+            'fsrs_reps', 'review_log', '_idx'
         ];
         const biblioteca = State.get('biblioteca') || {};
         const tarjetasLimpias = (biblioteca[nombreAsig] || []).map(t => {
@@ -166,11 +183,11 @@ const Amigos = (() => {
                 seen: false,
                 timestamp: firebase.firestore.FieldValue.serverTimestamp()
             });
-            alert(`"${nombreAsig}" enviada a ${toEmail}.`);
+            _notify(`"${nombreAsig}" enviada a ${toEmail}.`, 'success');
             cargarPanel();
         } catch (e) {
             Logger.error('Amigos.compartir:', e);
-            alert('Error al compartir. ¿Hay conexión?');
+            _notify('Error al compartir. ¿Hay conexión?', 'error');
         }
     }
 
@@ -178,9 +195,10 @@ const Amigos = (() => {
         try {
             const db      = _db();
             const docSnap = await db.collection('sharedSubjects').doc(docId).get();
-            if (!docSnap.exists) return alert('El documento ya no existe.');
+            if (!docSnap.exists) return _notify('El documento ya no existe.', 'warning');
 
             const d         = docSnap.data();
+            if (!Array.isArray(d?.cards)) return _notify('La asignatura compartida no contiene tarjetas válidas.', 'error');
             let nombreFinal = d.subjectName;
             const biblioteca = State.get('biblioteca') || {};
 
@@ -211,11 +229,11 @@ const Amigos = (() => {
                 Toast.show('La asignatura se guardó. La invitación sigue pendiente.', 'warning');
                 return;
             }
-            alert(`¡Éxito! "${nombreFinal}" importada.`);
+            _notify(`¡Éxito! "${nombreFinal}" importada.`, 'success');
             cargarPanel();
         } catch (e) {
             Logger.error('Amigos.importarCompartida:', e);
-            alert('Error al importar la asignatura.');
+            _notify('Error al importar la asignatura.', 'error');
         }
     }
 
@@ -224,6 +242,15 @@ const Amigos = (() => {
     document.addEventListener('DOMContentLoaded', () => {
         const modal = document.getElementById('modal-amigos');
         if (modal) modal.addEventListener('click', e => { if (e.target === modal) cerrarModal(); });
+        const inputAmigo = document.getElementById('input-nuevo-amigo');
+        if (inputAmigo) {
+            inputAmigo.addEventListener('keydown', e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    enviarSolicitud();
+                }
+            });
+        }
     });
 
     return {

@@ -5,7 +5,7 @@
 function generarBarraEstrellas(plenas) {
     let html = '';
     for (let i = 1; i <= 5; i++) {
-        const color = i <= plenas ? '#FFD700' : '#2a2a2a';
+        const color = i <= plenas ? 'var(--status-yellow-text)' : 'var(--surface-1)';
         html += `<i class="fa-solid fa-star" style="color:${color}; margin-right:2px;"></i>`;
     }
     return html;
@@ -121,6 +121,8 @@ const EXAM = (() => {
         const colorTipo = t => State.get('tiposTarjeta')?.[t]?.color || TIPOS_COLORES[t] || 'var(--accent)';
         const cb = (name, value, label, checked, color) => `<label class="exam-quiz-type" style="--type-color:${color || 'var(--accent)'}"><input type="checkbox" name="${name}" value="${escapeHtml(String(value))}" ${checked ? 'checked' : ''}>${escapeHtml(String(label))}</label>`;
         document.getElementById('ex-tipos-grid').innerHTML = tipos.length ? tipos.map(t => cb('ex-tipo',t,t,true,colorTipo(t))).join('') : '<small>Sin tipos registrados</small>';
+        const tiposGroup = document.getElementById('ex-tipos-group');
+        if (tiposGroup) tiposGroup.style.display = tipos.length ? '' : 'none';
         document.getElementById('ex-contenido').innerHTML = `<div class="exam-setup-filter"><strong>Temas</strong><div class="exam-quiz-content-list exam-filtros-contenido">${temas.map(t => cb('ex-tema',t,`Tema ${t}`,false)).join('') || '<small>Sin temas</small>'}</div></div><div class="exam-setup-filter"><strong>Apartados</strong><div class="exam-quiz-content-list exam-filtros-contenido">${apartados.map(t => cb('ex-apartado',t,t,false,colorTipo(t))).join('') || '<small>Sin apartados</small>'}</div></div>`;
         const tramo = document.getElementById('ex-tramo');
         tramo.hidden = asig === 'ALL';
@@ -239,10 +241,14 @@ const EXAM = (() => {
             _show('examen-feynman');
         } else if (_modo === 'flash') {
             _show('examen-flash');
+            const fTimer = document.getElementById('ex-f-timer');
+            if (fTimer && !(tiempo > 0)) fTimer.style.display = 'none';
             _flashRender();
             if (tiempo > 0) _flashStartTimer(tiempo);
         } else {
             _show('examen-real');
+            const rTimer = document.getElementById('ex-r-timer');
+            if (rTimer && !(tiempo > 0)) rTimer.style.display = 'none';
             _realRender();
             if (tiempo > 0) _realStartTimer(tiempo * 60);
         }
@@ -257,7 +263,7 @@ const EXAM = (() => {
         document.getElementById('ex-f-tipo').innerText  = c.Apartado || 'Tarjeta';
         document.getElementById('ex-f-tipo').style.cssText = `font-size:0.7em;font-weight:bold;padding:2px 10px;border-radius:12px;background:${color}22;color:${color};border:1px solid ${color};`;
         
-        const badgeAsig = c._asigFicticia ? `<span style="color:#FF9800; margin-right:8px;">[${c._asigFicticia}]</span>` : '';
+        const badgeAsig = c._asigFicticia ? `<span style="color:var(--status-yellow-text); margin-right:8px;">[${c._asigFicticia}]</span>` : '';
         document.getElementById('ex-f-tema').innerHTML           = `${badgeAsig}Tema ${c.Tema || '?'}`;
         document.getElementById('ex-f-titulo').innerHTML         = c.Titulo || '';
         document.getElementById('ex-f-contenido').innerHTML      = c.Contenido || '';
@@ -288,7 +294,7 @@ const EXAM = (() => {
         _timer = setInterval(() => {
             _segsLeft--;
             d.innerText     = _segsLeft + 's';
-            d.style.color   = _segsLeft <= 5 ? '#f44336' : '#FF9800';
+            d.style.color   = _segsLeft <= 5 ? 'var(--status-red-text)' : 'var(--status-yellow-text)';
             if (_segsLeft <= 0) { _clearTimer(); flashRevelar(); }
         }, 1000);
     }
@@ -332,13 +338,13 @@ const EXAM = (() => {
         document.getElementById('ex-r-tipo').innerText  = c.Apartado || 'Tarjeta';
         document.getElementById('ex-r-tipo').style.cssText = `font-size:0.7em;font-weight:bold;padding:2px 10px;border-radius:12px;background:${color}22;color:${color};border:1px solid ${color};`;
         
-        const badgeAsig = c._asigFicticia ? `<span style="color:#FF9800; margin-right:8px;">[${c._asigFicticia}]</span>` : '';
+        const badgeAsig = c._asigFicticia ? `<span style="color:var(--status-yellow-text); margin-right:8px;">[${c._asigFicticia}]</span>` : '';
         document.getElementById('ex-r-tema').innerHTML           = `${badgeAsig}Tema ${c.Tema || '?'}`;
         document.getElementById('ex-r-titulo').innerHTML         = c.Titulo || '';
         const inputRespuesta = document.getElementById('ex-r-respuesta');
         inputRespuesta.placeholder = "Escribe tu respuesta formal aquí... (soporta LaTeX con $...$)";
         inputRespuesta.style.border = "1px solid #3a3a3a";
-        inputRespuesta.style.background = "#151515";
+        inputRespuesta.style.background = "var(--card-bg)";
         inputRespuesta.value = _respuestas[_idx] || '';
 
         document.getElementById('ex-r-bar').style.width  = `${((_idx + 1) / _cola.length) * 100}%`;
@@ -367,7 +373,7 @@ const EXAM = (() => {
             _segsLeft--;
             const m = Math.floor(_segsLeft / 60), s = _segsLeft % 60;
             d.innerText   = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-            d.style.color = _segsLeft <= 60 ? '#f44336' : '#FF9800';
+            d.style.color = _segsLeft <= 60 ? 'var(--status-red-text)' : 'var(--status-yellow-text)';
             if (_segsLeft <= 0) { _clearTimer(); realEntregar(); }
         }, 1000);
     }
@@ -396,8 +402,11 @@ const EXAM = (() => {
             const card = document.createElement('div');
             card.className = 'exam-correction-card';
             
-            const respuestaUsuario = (_respuestas[i] || '').trim() || '<em style="color:var(--surface-4)">(en blanco)</em>';
-            const badgeAsig = c._asigFicticia ? `<span style="color:#FF9800; margin-right:8px; font-weight:bold;">[${c._asigFicticia}]</span>` : '';
+            const rawResp = (_respuestas[i] || '').trim();
+            const respuestaUsuario = rawResp
+                ? escapeHtml(rawResp).replace(/\n/g, '<br>')
+                : '<em style="color:var(--surface-4)">(en blanco)</em>';
+            const badgeAsig = c._asigFicticia ? `<span style="color:var(--status-yellow-text); margin-right:8px; font-weight:bold;">[${escapeHtml(c._asigFicticia)}]</span>` : '';
             
             let botonesNota = '';
             [1, 2, 3, 4].forEach(n => {
@@ -408,8 +417,8 @@ const EXAM = (() => {
 
             card.innerHTML = `
                 <div class="exam-card-header">
-                    <span class="exam-badge" style="background:${color}22; color:${color}; border: 1px solid ${color};">${c.Apartado || ''}</span>
-                    <span class="exam-meta">${badgeAsig}Tema ${c.Tema || '?'}</span>
+                    <span class="exam-badge" style="background:${color}22; color:${color}; border: 1px solid ${color};">${escapeHtml(c.Apartado || '')}</span>
+                    <span class="exam-meta">${badgeAsig}Tema ${escapeHtml(String(c.Tema || '?'))}</span>
                     <span class="exam-meta right">P${i + 1}</span>
                 </div>
                 <div class="exam-card-title">${c.Titulo || ''}</div>
@@ -502,16 +511,19 @@ const EXAM = (() => {
         const listaEl = document.getElementById('ex-res-lista');
         if (listaEl) {
             listaEl.innerHTML = falladasMapped.length === 0
-                ? '<p style="color:#4CAF50;text-align:center;"><i class="fa-solid fa-check"></i> Todo correcto o bien</p>'
-                : `<p style="color:#888;margin:0 0 8px 0;">A repasar (${falladasMapped.length}):</p>` +
+                ? '<p style="color:var(--status-green-text);text-align:center;"><i class="fa-solid fa-check"></i> Todo correcto o bien</p>'
+                : `<p style="color:var(--text-muted);margin:0 0 8px 0;">A repasar (${falladasMapped.length}):</p>` +
                   falladasMapped.map(item => {
                       const c = item.tarjeta;
-                      return `<div style="padding:4px 0;border-bottom:1px solid #222;color:#ccc;">
-                          <span style="color:#f44336;margin-right:5px;">✖</span>
+                      return `<div style="padding:4px 0;border-bottom:1px solid var(--border);color:var(--text-main);">
+                          <span style="color:var(--status-red-text);margin-right:5px;"><i class="fa-solid fa-xmark" aria-hidden="true"></i></span>
                           <strong>${c.Titulo || '?'}</strong>
-                          <span style="color:var(--surface-4);font-size:0.85em;"> · ${c.Apartado || ''}</span>
+                          <span style="color:var(--surface-4);font-size:0.85em;"> · ${escapeHtml(c.Apartado || '')}</span>
                        </div>`;
                   }).join('');
+            if (typeof MathJax !== 'undefined' && MathJax.typesetPromise) {
+                MathJax.typesetPromise([listaEl]).catch(() => {});
+            }
         }
 
         Logger.info(`Examen terminado: nota ${niceNota}, bien=${bien}, repasar=${aRep}`);
@@ -576,17 +588,37 @@ const EXAM = (() => {
                 _show('examen-feynman');
             }
         } else if (_modo === 'flash') {
-            _show('examen-flash'); _flashRender();
+            _show('examen-flash');
+            const fTimer = document.getElementById('ex-f-timer');
+            if (fTimer && !(_config.tiempo > 0)) fTimer.style.display = 'none';
+            _flashRender();
             if (_config.tiempo > 0) _flashStartTimer(_config.tiempo);
         } else {
-            _show('examen-real'); _realRender();
+            _show('examen-real');
+            const rTimer = document.getElementById('ex-r-timer');
+            if (rTimer && !(_config.tiempo > 0)) rTimer.style.display = 'none';
+            _realRender();
             if (_config.tiempo > 0) _realStartTimer(_config.tiempo * 60);
         }
+    }
+
+    function tieneProgresoSinEntregar() {
+        const flashOpen = document.getElementById('examen-flash')?.style.display === 'block';
+        const realOpen  = document.getElementById('examen-real')?.style.display === 'block';
+        if (flashOpen) return _puntos.some(p => p !== null);
+        if (realOpen) {
+            const ta = document.getElementById('ex-r-respuesta');
+            if (ta && ta.value.trim()) return true;
+            return _respuestas.some(r => String(r || '').trim() !== '');
+        }
+        return false;
     }
 
     function cerrar() {
         _clearTimer();
         if (typeof FEYNMAN !== 'undefined') FEYNMAN.cerrar();
+        if (typeof Quiz !== 'undefined' && Quiz.cancelarGeneracion) Quiz.cancelarGeneracion();
+        if (typeof GraphExam !== 'undefined' && GraphExam.close) GraphExam.close();
         State.set('examenActivo', false);
         State.set('currentContext', 'study');
         const modal = document.getElementById('examen-modal');
@@ -594,12 +626,12 @@ const EXAM = (() => {
             modal.style.display = 'none';
             modal.classList.remove('active'); 
         }
-        
     }
 
     // ── API pública ───────────────────────────────────────────────
     return {
         abrir, setModo, iniciar, iniciarDemo, cerrar, repetir, mostrarVista: _show, leerFiltros,
+        tieneProgresoSinEntregar,
         flashRevelar, flashPuntuar, flashSaltar, flashAnterior, flashIrA,
         mostrarResultadoExterno, repetirDesdeResultado,
         realGuardarRespuesta, realSiguiente, realAnterior, realEntregar,
@@ -614,6 +646,7 @@ window.examenSetMode              = m  => EXAM.setModo(m);
 window.iniciarExamen              = () => EXAM.iniciar();
 window.probarExamen               = () => EXAM.iniciarDemo();
 window.cerrarExamen               = () => {
+    if (EXAM.tieneProgresoSinEntregar() && !confirm('¿Salir del examen? Se perderán las respuestas sin entregar.')) return;
     EXAM.cerrar();
     if (typeof actualizarMenuLateral === 'function') actualizarMenuLateral();
     const nombreAsignaturaActual = State.get('nombreAsignaturaActual');

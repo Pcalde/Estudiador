@@ -463,37 +463,36 @@ const Scheduler = {
  * @param {number} ciclosActuales - Ciclos completados en la sesión actual.
  * @returns {string|null} Hora formateada (ej. "18:45") o null si no hay tareas.
  */
-function calcularHoraFinPomodoro(tasks, config, ciclosActuales, currentMode, timeLeftSeconds) {
+function calcularSegundosRestantesPomodoro(tasks, config, ciclosActuales, currentMode, timeLeftSeconds) {
     try {
-        if (!tasks || !Array.isArray(tasks) || tasks.length === 0) return null;
-        
+        if (!tasks || !Array.isArray(tasks) || tasks.length === 0) return 0;
+
         const safeConfig = config || {};
         let remainingPomos = 0;
-        
-        tasks.forEach(t => { 
+
+        tasks.forEach(t => {
             if (!t.done) {
-                // FIX ARQUITECTÓNICO: Mapeo correcto de la propiedad heredada 'est'
-                const est = Number(t.est) || 1; 
+                const est = Number(t.est) || 1;
                 const comp = Number(t.completed) || 0;
                 const pendientes = est - comp;
                 if (pendientes > 0) remainingPomos += pendientes;
             }
         });
-        
-        if (remainingPomos <= 0) return null;
+
+        if (remainingPomos <= 0) return 0;
 
         let timeSeconds = 0;
         const cbl = Number(safeConfig.cyclesBeforeLong) || 4;
-        const wSec = (Number(safeConfig.work) || 25) * 60;
+        const wSec = (Number(safeConfig.work) || 35) * 60;
         const sSec = (Number(safeConfig.short) || 5) * 60;
         const lSec = (Number(safeConfig.long) || 15) * 60;
-        
+
         let currentCycle = Number(ciclosActuales) || 0;
         const timeLeft = Number(timeLeftSeconds) || 0;
 
         if (currentMode === 'work') {
             timeSeconds += timeLeft;
-            remainingPomos -= 1; 
+            remainingPomos -= 1;
             currentCycle += 1;
             if (remainingPomos > 0) {
                 timeSeconds += (currentCycle % cbl === 0) ? lSec : sSec;
@@ -509,8 +508,18 @@ function calcularHoraFinPomodoro(tasks, config, ciclosActuales, currentMode, tim
                 timeSeconds += (currentCycle % cbl === 0) ? lSec : sSec;
             }
         }
-        
-        if (isNaN(timeSeconds)) return null;
+
+        return Number.isNaN(timeSeconds) ? 0 : Math.max(0, Math.round(timeSeconds));
+    } catch (error) {
+        Logger.error("Error en calcularSegundosRestantesPomodoro:", error);
+        return 0;
+    }
+}
+
+function calcularHoraFinPomodoro(tasks, config, ciclosActuales, currentMode, timeLeftSeconds) {
+    try {
+        const timeSeconds = calcularSegundosRestantesPomodoro(tasks, config, ciclosActuales, currentMode, timeLeftSeconds);
+        if (!timeSeconds) return null;
 
         const now = new Date();
         now.setSeconds(now.getSeconds() + timeSeconds);
@@ -548,7 +557,27 @@ function esAsignaturaValida(nombre) {
  * @param {string} fallback - Valor por defecto si no se resuelve contexto
  * @returns {string} Nombre de asignatura resuelto
  */
-function resolverAsignaturaDeTarea(taskText, fallback = 'General') {
+function resolverAsignaturaDeTarea(taskOrText, fallback = 'General') {
+    if (!taskOrText) return fallback;
+
+    if (typeof taskOrText === 'object') {
+        if (taskOrText.asignatura) {
+            if (esAsignaturaValida(taskOrText.asignatura)) {
+                const bib = State.get('biblioteca') || {};
+                const matchAsig = Object.keys(bib).find(k => k.toLowerCase().trim() === taskOrText.asignatura.toLowerCase().trim());
+                return matchAsig || taskOrText.asignatura;
+            }
+            return taskOrText.asignatura;
+        }
+        if (taskOrText.projectId) {
+            const proyectos = State.get('projects') || [];
+            const proy = proyectos.find(p => typeof p === 'object' && p.id === taskOrText.projectId);
+            if (proy?.asignatura) return proy.asignatura;
+        }
+        taskOrText = taskOrText.text || taskOrText.title || taskOrText.name || '';
+    }
+
+    const taskText = String(taskOrText || '');
     if (!taskText) return fallback;
 
     const match = taskText.match(/\[([^\]]+)\]/);
@@ -737,6 +766,9 @@ function calcularProbabilidadExito(tarjetas, config = {}) {
     const reglasForzadas = reglas.filter(r => !r.excluido && r.total > 0);
 
     for (const r of reglasForzadas) {
+        if (!r.valor || r.valor <= 0) {
+            return { error: true, msg: `Regla inválida en [${r.tipo}]: define un "Peso c/u" mayor que 0 cuando exiges "Pts total".` };
+        }
         const candidatas = tarjetasPorTipo[r.tipo] || [];
         const cantidadNecesaria = Math.round(r.total / r.valor);
         if (candidatas.length < cantidadNecesaria) {
@@ -873,13 +905,10 @@ function calcularProbabilidadExito(tarjetas, config = {}) {
      * @returns {number} Días restantes (positivo) o días pasados (negativo)
      */
     function calcularDiasRestantesExamen(fechaExamen) {
-        const objetivo = new Date(fechaExamen);
-        objetivo.setHours(0, 0, 0, 0);
-        const hoy = new Date();
-        hoy.setHours(0, 0, 0, 0);
-        const diffTime = Math.abs(objetivo - hoy);
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-        return objetivo >= hoy ? diffDays : -diffDays;
+        const objetivo = parseDateSafe(fechaExamen);
+        const hoy = parseDateSafe(new Date());
+        if (!objetivo || !hoy) return 0;
+        return diffDiasCalendario(hoy, objetivo);
     }
 
     /**
@@ -935,6 +964,7 @@ function generarHorarioPlanificador(plan, referenceDate = getFechaHoy()) {
 // ════════════════════════════════════════════════════════════════
 
 const Domain = {
+    calcularSegundosRestantesPomodoro,
     calcularHoraFinPomodoro,
     esAsignaturaValida,
     resolverAsignaturaDeTarea,
@@ -951,7 +981,6 @@ const Domain = {
     normalizarBibliotecaFechas,
     normalizarFechasClave,
     calcularDeuda,
-    calcularHoraFinPomodoro,
     calcularDiasRestantesExamen,
     calcularRitmoEstudioRequerido,
     formatearFechaES,

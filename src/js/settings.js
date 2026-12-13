@@ -49,7 +49,7 @@ function _sincronizarInputsPomo(settings) {
         'set-long':   'long',
         'set-cycles': 'cyclesBeforeLong'
     };
-    const defaults = { work: 25, short: 5, long: 15, cyclesBeforeLong: 4 };
+    const defaults = { work: 35, short: 5, long: 15, cyclesBeforeLong: 4 };
     Object.entries(campos).forEach(([elId, key]) => {
         const el = document.getElementById(elId);
         if (el) el.value = settings[key] ?? defaults[key];
@@ -172,7 +172,7 @@ function guardarAjustes() {
 
     if (formData.firebase && formData.firebase.configStr) {
         try { JSON.parse(formData.firebase.configStr); }
-        catch (e) { alert('La configuración de Firebase no es un JSON válido.'); return; }
+        catch (e) { Toast.show('La configuración de Firebase no es un JSON válido.', 'error'); return; }
     }
 
     State.batch(() => {
@@ -180,22 +180,11 @@ function guardarAjustes() {
         State.set('pomoSettings', pomoSettings);
         
         if (formData.ia) {
-            // Guardar configuración de Groq
             State.set('groqApiKey',   formData.ia.apiKey);
             State.set('groqProxyUrl', formData.ia.proxyUrl);
-            
-            // Guardar configuración de OpenRouter
-            if (formData.ia.openRouterKey) {
-                State.set('openRouterApiKey', formData.ia.openRouterKey);
-            }
-            
-            // Guardar proveedor y modelo seleccionados
-            if (formData.ia.proveedor) {
-                State.set('iaProveedor', formData.ia.proveedor);
-            }
-            if (formData.ia.modelo) {
-                State.set('iaModel', formData.ia.modelo);
-            }
+            State.set('openRouterApiKey', formData.ia.openRouterKey || '');
+            if (formData.ia.proveedor) State.set('iaProveedor', formData.ia.proveedor);
+            if (formData.ia.modelo)    State.set('iaModel', formData.ia.modelo);
         }
         
         const userColors = { ...State.get('userColors'), ...(formData.colores || {}) };
@@ -224,10 +213,10 @@ function _persistirAjustesStorage(formData) {
     Perfil.local.setItem('estudiador_sound_settings', JSON.stringify(State.get('soundSettings')));
     Perfil.local.setItem('estudiador_ambient_track', State.get('ambientTrack') || 'brownian');
     Perfil.local.setItem('estudiador_reward_track', State.get('rewardTrack') || 'warning');
+    Perfil.local.setItem('estudiador_hard_track', State.get('hardTrack') || 'bump');
     Perfil.local.setItem('estudiador_alarm_track', State.get('alarmTrack') || 'custom');
 
     if (formData.ia) {
-        // Guardar API Key de Groq (sesión o permanente)
         if (formData.ia.sessionOnly) {
             Perfil.sesion.setItem('estudiador_groq_key_session', formData.ia.apiKey);
             Perfil.local.removeItem('estudiador_groq_key');
@@ -236,23 +225,22 @@ function _persistirAjustesStorage(formData) {
             Perfil.sesion.removeItem('estudiador_groq_key_session');
         }
 
-        // Guardar proxy de Groq
         if (formData.ia.proxyUrl) Perfil.local.setItem('estudiador_groq_proxy_url', formData.ia.proxyUrl);
         else                       Perfil.local.removeItem('estudiador_groq_proxy_url');
         
-        // Guardar API Key de OpenRouter
-        if (formData.ia.openRouterKey) {
-            Perfil.local.setItem('estudiador_openrouter_key', formData.ia.openRouterKey);
-        }
+        if (formData.ia.openRouterKey) Perfil.local.setItem('estudiador_openrouter_key', formData.ia.openRouterKey);
+        else                           Perfil.local.removeItem('estudiador_openrouter_key');
     }
 
-    if (formData.firebase && formData.firebase.configStr) {
-        localStorage.setItem('firebase_config', formData.firebase.configStr);
-        if (typeof inicializarFirebase === 'function') {
-            inicializarFirebase(formData.firebase.configStr);
+    if (document.getElementById('set-firebase-config') && formData.firebase) {
+        if (formData.firebase.configStr) {
+            localStorage.setItem('firebase_config', formData.firebase.configStr);
+            if (typeof inicializarFirebase === 'function') {
+                inicializarFirebase(formData.firebase.configStr);
+            }
+        } else {
+            localStorage.removeItem('firebase_config');
         }
-    } else {
-        localStorage.removeItem('firebase_config');
     }
 
     Perfil.local.setItem('estudiador_colores', JSON.stringify(State.get('userColors')));

@@ -70,10 +70,10 @@ const POMODORO = (() => {
                 infoElem.style.color = "var(--accent)";
             } else if (modo !== 'work') {
                 infoElem.innerHTML = "En descanso";
-                infoElem.style.color = "#888";
+                infoElem.style.color = "var(--text-muted)";
             } else {
                 infoElem.innerHTML = `Largo en: <strong>${faltan}</strong> pomos`;
-                infoElem.style.color = "#666";
+                infoElem.style.color = "var(--text-muted)";
             }
         }
     }
@@ -199,7 +199,7 @@ const POMODORO = (() => {
             nextMode = 'work';
         }
 
-        document.title = "🔔 " + (nextMode === 'work' ? "WORK" : "BREAK");
+        document.title = (nextMode === 'work' ? "WORK" : "BREAK");
         setMode(nextMode);
 
         if (settings.autoStart === true) {
@@ -390,7 +390,7 @@ const POMODORO = (() => {
             const miniTime  = document.getElementById('mini-finish-time');
             
             if (miniCount) {
-                miniCount.innerText = pomosRestantes > 0 ? `${pomosRestantes}🍅` : '';
+                miniCount.innerText = pomosRestantes > 0 ? `${pomosRestantes} pom.` : '';
             }
             
             if (miniTime) {
@@ -398,11 +398,11 @@ const POMODORO = (() => {
                 if (pomosRestantes > 0 && horaFin && horaFin !== "ERROR") {
                     // HTML original restaurado con el icono FontAwesome y flexbox
                     miniTime.innerHTML = `
-                        <div style="display:flex;align-items:center;gap:4px;background:rgba(255,255,255,0.05);padding:2px 6px;border-radius:12px;">
+                        <div style="display:flex;align-items:center;gap:4px;background:color-mix(in srgb, var(--text-main) 5%, transparent);padding:2px 6px;border-radius:12px;">
                             <div style="width:16px;height:16px;display:flex;align-items:center;justify-content:center;background:var(--accent);border-radius:4px;">
-                                <i class="fa-solid fa-plane-arrival" style="font-size:10px;color:#121212;"></i>
+                                <i class="fa-solid fa-plane-arrival" style="font-size:10px;color:var(--text-subtle);"></i>
                             </div>
-                            <span style="color:var(--accent);font-weight:bold;">${horaFin}</span>
+                            <span style="color:var(--accent-text);font-weight:bold;">${horaFin}</span>
                         </div>`;
                 } else {
                     miniTime.innerHTML = '';

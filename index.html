@@ -2,8 +2,17 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <script src="src/js/perfil.js"></script>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="src/js/perfil.js?v=2.13.0"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#181818">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Estudiador">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/icon-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+    <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
     <title>Estudiador Pro</title>
     <script>
     MathJax = {
@@ -96,17 +105,18 @@
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
-    <link rel="stylesheet" href="src/css/styles.css?v=2.10.0">
+    <link rel="stylesheet" href="src/css/styles.css?v=2.13.0">
+    <link rel="stylesheet" href="src/css/ui-polish.css?v=2.13.0">
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <style>
         input[type="range"] {
             appearance: none; -webkit-appearance: none; width: 100%; height: 6px; border-radius: 3px; background: var(--surface-2); outline: none; padding: 0; margin: 0;
         }
         input[type="range"]::-webkit-slider-thumb {
-            -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #4481ff; cursor: pointer; border: none;
+            -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--status-blue); cursor: pointer; border: none;
         }
         input[type="range"]::-moz-range-thumb {
-            width: 14px; height: 14px; border-radius: 50%; background: #4481ff; cursor: pointer; border: none; padding: 0;
+            width: 14px; height: 14px; border-radius: 50%; background: var(--status-blue); cursor: pointer; border: none; padding: 0;
         }
         input[type="range"]::-moz-range-track {
             background: transparent; border: none;
@@ -124,7 +134,7 @@
     <div style="margin-bottom: 10px; display:flex; justify-content:space-between; align-items:center;">
         <h2 class="sidebar-title"><i class="fa-solid fa-horse-head"></i> ESTUDIADOR <span id="app-version-badge" class="sidebar-version"></span></h2>
         <button id="btn-abrirajustes" 
-        style="background:none; border:none; color:var(--text-subtle);; cursor:pointer; font-size:1.2em; transition:color 0.3s, transform 0.3s;" 
+        style="background:none; border:none; color:var(--text-subtle); cursor:pointer; font-size:1.2em; transition:color 0.3s, transform 0.3s;" 
         title="Ajustes">
     <i class="fa-solid fa-gear"></i>
 </button>
@@ -170,6 +180,9 @@
                 <i class="fa-solid fa-code-fork"></i>
             </button>
         </div>
+        <button id="btn-atlas" class="btn-modern btn-sidebar" title="Primera lectura"><i class="fa-solid fa-map"></i> Atlas · Primera lectura</button>
+        <button type="button" id="btn-pwa-install" class="btn-modern btn-sidebar btn-pwa-install" hidden title="Instalar Estudiador como aplicación"><i class="fa-solid fa-download" aria-hidden="true"></i> Instalar app</button>
+
 
     </div>
     <input type="file" id="file-input-unified" multiple accept=".json" style="display: none;">
@@ -189,29 +202,73 @@
     </form>
 </dialog>
 
+<dialog id="project-dialog" aria-labelledby="project-dialog-title">
+    <form id="project-dialog-form">
+        <h2 id="project-dialog-title">Nuevo proyecto</h2>
+        <div>
+            <label for="project-field-name">Nombre del proyecto</label>
+            <input id="project-field-name" type="text" maxlength="80" placeholder="Ej: Repaso parcial de Cálculo" required>
+        </div>
+        <div>
+            <label for="project-field-subject">Asignatura vinculada (opcional)</label>
+            <select id="project-field-subject">
+                <option value="">Ninguna (Proyecto independiente)</option>
+            </select>
+        </div>
+        <div class="project-dialog-row">
+            <div>
+                <label for="project-field-goal">Meta de pomodoros</label>
+                <input id="project-field-goal" type="number" min="0" max="200" value="0" placeholder="0 = sin meta">
+            </div>
+            <div>
+                <label for="project-field-color">Color identificador</label>
+                <input id="project-field-color" type="color" value="#4CAF50">
+            </div>
+        </div>
+        <p id="project-dialog-error" role="alert" style="margin:0;color:var(--status-red-text);font-size:0.85em;"></p>
+        <div class="sidebar-dialog-actions">
+            <button type="button" id="btn-cancelar-proyecto">Cancelar</button>
+            <button type="submit">Guardar proyecto</button>
+        </div>
+    </form>
+</dialog>
+
 <div id="main-content">
     <div class="container">
         
         <div class="left-col" style="display:flex; flex-direction:column; gap:20px;">
             
-            <div id="welcome-screen" style="text-align: center; color: var(--text-subtle);; margin-top: 50px;">
-                <h2>Bienvenid@</h2>
-                <p>Selecciona una asignatura en el menú izquierdo, o creala con los botones de abajo a la izquierda.</p>
+            <div id="welcome-screen" class="welcome-panel">
+                <div class="welcome-icon" aria-hidden="true"><i class="fa-solid fa-graduation-cap"></i></div>
+                <h2>Bienvenid@ a Estudiador</h2>
+                <p id="welcome-subtitle">Crea una asignatura, importa tus apuntes o continúa donde lo dejaste.</p>
+                <div class="welcome-actions">
+                    <button type="button" id="btn-welcome-continue" class="btn-modern btn-next hidden"><i class="fa-solid fa-play" aria-hidden="true"></i> <span id="welcome-continue-label">Continuar estudio</span></button>
+                    <button type="button" id="btn-welcome-new-asig" class="btn-modern btn-reveal"><i class="fa-solid fa-folder-plus" aria-hidden="true"></i> Nueva asignatura</button>
+                    <button type="button" id="btn-welcome-import-json" class="btn-modern btn-reveal"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importar JSON</button>
+                    <button type="button" id="btn-welcome-pomo" class="btn-modern btn-reveal"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i> Abrir Pomodoro</button>
+                </div>
             </div>
             
 
             <div id="study-card" class="card hidden">
                 <div class="card-header">
-                    <span id="meta-tema" class="meta-tema">Tema -</span>
-                    <span id="meta-fecha" class="meta-fecha">HOY</span>
-                    <button id="btn-modoedicionjson" class="btn-card-edit" title="Modificar tarjeta actual/JSON asignatura"><i class="fa-solid fa-wand-magic-sparkles"></i> Mod</button>
+                    <div class="card-header-meta">
+                        <span id="meta-tema" class="meta-tema">Tema -</span>
+                        <span id="meta-fecha" class="meta-fecha meta-fecha-badge">HOY</span>
+                    </div>
+                    <div class="card-header-actions">
+                        <button type="button" id="btn-nueva-tarjeta" class="btn-card-edit" title="Crear nueva tarjeta en esta asignatura"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nueva</button>
+                        <button type="button" id="btn-modoedicionjson" class="btn-card-edit" title="Modificar tarjeta actual / JSON asignatura"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Editar</button>
+                    </div>
                 </div>
-                <h2 id="concepto-titulo">Titulo</h2>
+                <div id="active-filters-bar" class="active-filter-chips" hidden aria-label="Filtros activos"></div>
+                <h2 id="concepto-titulo">Título</h2>
                 <div id="area-revelar" class="area-revelar">
-                    <button id="btn-main-revelar" title="Atajo: Enter;" class="btn-modern btn-reveal">
+                    <button id="btn-main-revelar" title="Atajo: Enter" class="btn-modern btn-reveal">
                         <div class="btn-content">
                             <span class="btn-text">Ver Respuesta</span>
-                            <span class="btn-text"><i class="fa-solid fa-eye"></i></span>
+                            <span class="btn-text"><i class="fa-solid fa-eye" aria-hidden="true"></i></span>
                         </div>
                     </button>
                 </div>
@@ -219,46 +276,43 @@
                 <div id="concepto-contenido" class="hidden concepto-contenido"></div>
                 
                 <div id="controles-respuesta" class="controls hidden controles-respuesta">
-                    <div style="display: flex; width: 100%;">
-                        <button id="btn-procesarrepaso" title="Atajo: Tecla 1;" class="btn-dif btn-dif-1">1<br><span style="font-size:0.7em">Fácil</span></button>
-                        <button id="btn-procesarrepaso-2" title="Atajo: Tecla 2;" class="btn-dif btn-dif-2">2<br><span style="font-size:0.7em">Bien</span></button>
-                        <button id="btn-procesarrepaso-3" title="Atajo: Tecla 3;" class="btn-dif btn-dif-3">3<br><span style="font-size:0.7em">Difícil</span></button>
-                        <button id="btn-procesarrepaso-4" title="Atajo: Tecla 4;" class="btn-dif btn-dif-4">4<br><span style="font-size:0.7em">Mal</span></button>
+                    <div class="dif-buttons-row">
+                        <button id="btn-procesarrepaso" title="Atajo: Tecla 1" class="btn-dif btn-dif-1"><span class="dif-key">1</span><span class="dif-label">Fácil</span><span class="dif-interval" id="dif-int-1"></span></button>
+                        <button id="btn-procesarrepaso-2" title="Atajo: Tecla 2" class="btn-dif btn-dif-2"><span class="dif-key">2</span><span class="dif-label">Bien</span><span class="dif-interval" id="dif-int-2"></span></button>
+                        <button id="btn-procesarrepaso-3" title="Atajo: Tecla 3" class="btn-dif btn-dif-3"><span class="dif-key">3</span><span class="dif-label">Difícil</span><span class="dif-interval" id="dif-int-3"></span></button>
+                        <button id="btn-procesarrepaso-4" title="Atajo: Tecla 4" class="btn-dif btn-dif-4"><span class="dif-key">4</span><span class="dif-label">Mal</span><span class="dif-interval" id="dif-int-4"></span></button>
                     </div>
-                    
                 </div>
                 <div class="study-footer">
-                    <div style="display:flex; gap:10px; align-items:center;">
+                    <div class="study-footer-nav">
                         <button id="btn-prev" class="btn-modern btn-reveal hidden" title="Atajo: Flecha &#8592;" style="min-width:60px; padding:8px;">
                             <div class="btn-content">
                                 <span class="btn-text">Anterior</span>
-                                <span class="btn-shortcut"><i class="fa-solid fa-circle-arrow-left"></i></span>
+                                <span class="btn-shortcut"><i class="fa-solid fa-circle-arrow-left" aria-hidden="true"></i></span>
                             </div>
                         </button>
                         
                         <button id="btn-siguientetarjeta" title="Atajo: Flecha &#8594;" class="btn-modern btn-next">
                             <div class="btn-content">
                                 <span class="btn-text" id="btn-next-text">Siguiente</span>
-                                <span class="btn-text"><i class="fa-solid fa-circle-arrow-right"></i></span> 
+                                <span class="btn-text"><i class="fa-solid fa-circle-arrow-right" aria-hidden="true"></i></span> 
                             </div>
                         </button>
-                        <button id="btn-ocultar" title="Atajo: Enter" class="btn-modern btn-reveal hidden" 
-                                style="min-height: 45px; padding: 8px 15px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border);">
-                            <div class="btn-content" style="flex-direction: row; justify-content: center; align-items: center; gap: 8px;">
-                                <span class="btn-text" style="font-size: 0.9em; color: #999; font-weight: 500; letter-spacing: 0.5px;">Ocultar</span>
-                                 <span class="btn-text" style="font-size: 0.9em; color: #999; font-weight: 500; letter-spacing: 0.5px;"><i class="fa-solid fa-eye-slash"></i></span>
+                        <button id="btn-ocultar" title="Atajo: Enter" class="btn-modern btn-reveal btn-study-hide hidden">
+                            <div class="btn-content">
+                                <span class="btn-text" style="font-size: 0.9em; color: var(--text-muted); font-weight: 500; letter-spacing: 0.5px;">Ocultar</span>
+                                <span class="btn-text" style="font-size: 0.9em; color: var(--text-muted); font-weight: 500; letter-spacing: 0.5px;"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i></span>
                             </div>
                         </button>
-                        
                     </div>
 
-                    <div style="display:flex; align-items:center; gap:8px;">
+                    <div class="study-footer-tools">
                         <button id="btn-filtros-dropdown" class="btn-filtros-dropdown">
-                            <i id="filtros-icon" class="fa-solid fa-filter filtros-icon"></i>
+                            <i id="filtros-icon" class="fa-solid fa-filter filtros-icon" aria-hidden="true"></i>
                             Filtros
                         </button>
-                        <button id="btn-modal-modo-estudio" title="Elegir Modo de Estudio" style="background:transparent; border:1px solid var(--border-light); color:var(--text-muted); padding:5px 12px; border-radius:6px; cursor:pointer; font-size:0.82em; transition:all 0.2s;">
-                            <i class="fa-solid fa-layer-group"></i> <span id="label-modo-estudio">Aleatorio</span>
+                        <button id="btn-modal-modo-estudio" title="Elegir Modo de Estudio">
+                            <i class="fa-solid fa-layer-group" aria-hidden="true"></i> <span id="label-modo-estudio">Aleatorio</span>
                         </button>
                         <span id="contador-filtro" class="contador-filtro"></span>
                     </div>
@@ -278,11 +332,12 @@
                 <div id="pdf-inner-wrapper">
                     <div id="pdf-inner-content">
                         <div id="pdf-header-bar">
-                            <div style="display:flex; align-items:center; gap: 10px; font-weight: bold; color: white; text-shadow: 0 1px 2px rgba(0,0,0,0.5);">
-                                <span id="pdf-arrow-icon">&#9660;</span>
-                                <span id="pdf-status-text" style="font-size:0.75em; opacity:0.8;">Desplegar</span>
+                            <div style="display:flex; align-items:center; gap: 10px; font-weight: bold; color: var(--on-accent, var(--text-main)); text-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 50%, transparent);">
+                                <span id="pdf-arrow-icon"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span>
+                                <span id="pdf-status-text" style="font-size:0.75em; opacity:0.85;">Desplegar</span>
                                 <span>BIBLIOTECA DE ARCHIVOS</span>
                             </div>
+                            <button type="button" id="btn-pdf-split" class="dash-mini-btn" title="Alternar vista dividida PDF + tarjeta" onclick="event.stopPropagation();"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Vista dividida</button>
                         </div>
 
                         <div id="pdf-body-content">
@@ -291,7 +346,7 @@
                                 
                                 <div id="lista-recursos-slots" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
 
-                                <button id="btn-crearslotrecurso" class="btn-mini_2" style="margin-left: auto; border: 1px dashed #444; color: var(--text-subtle);;" title="Añadir nuevo hueco de libro">+ Añadir documento</button>
+                                <button id="btn-crearslotrecurso" class="btn-mini_2" style="margin-left: auto; border: 1px dashed var(--border-light); color: var(--text-subtle);" title="Añadir nuevo hueco de libro">+ Añadir documento</button>
                             </div>
 
                             <div id="visor-pdf-container">
@@ -320,7 +375,7 @@
                     border-bottom:1px solid var(--border); flex-shrink:0; width:100%; box-sizing:border-box;">
 
                     <span style="font-size:0.85em; color:var(--text-muted); margin-right:4px;">
-                        <i class="fa-solid fa-diagram-project" style="color:var(--accent);"></i>
+                        <i class="fa-solid fa-diagram-project" style="color:var(--accent-text);"></i>
                         <em id="graph-asig-label" style="color:var(--text-main); font-style:normal; font-weight:bold;"></em>
                     </span>
 
@@ -351,11 +406,11 @@
                             position:absolute; top:100%; left:0; right:0; max-height:280px;
                             overflow-y:auto; background:var(--card-bg);
                             border:1px solid var(--border-light); border-radius:0 0 6px 6px;
-                            z-index:100; display:none; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">
+                            z-index:100; display:none; box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow-color) 50%, transparent);">
                         </div>
                     </div>
 
-                    <span id="graph-hint" style="font-size:0.75em; color:var(--accent); font-style:italic;"></span>
+                    <span id="graph-hint" style="font-size:0.75em; color:var(--accent-text); font-style:italic;"></span>
 
                     <div style="display:flex; gap:6px; margin-left:auto;">
                         <button id="graph-btn-ia" class="btn-modern btn-next graph-primary" title="Generar mapa con IA">
@@ -385,7 +440,7 @@
             <div id="editor-card" class="card hidden">
                 <div class="panel-header">
                     <div>
-                        <h3 style="color: var(--accent);">Editar Tarjeta</h3>
+                        <h3 style="color:var(--accent-text);">Editar Tarjeta</h3>
                         <div id="edit-idx-label" style="font-size: 0.85em; color: var(--text-muted); margin-top: 4px;"></div>
                     </div>
                     <button id="btn-ir-json" class="btn-modern btn-info" style="padding: 8px 14px; font-size: 0.85em; font-weight: bold;">
@@ -393,15 +448,21 @@
                     </button>
                 </div>
 
-                <label class="form-label">Título <strong style="color:var(--status-yellow); font-weight:normal;">(Nombres únicos para evitar solapamientos)</strong></label>
+                <label class="form-label">Título <strong style="color:var(--status-yellow-text); font-weight:normal;">(Nombres únicos para evitar solapamientos)</strong></label>
                 <div class="titulo-ia-controles">
                     <input type="text" id="edit-titulo" placeholder="Ej: Teorema de Bolzano-Weierstrass" class="form-input">
                     <button type="button" id="btn-regenerar-titulo" class="btn-modern btn-reveal" title="Solicitar otra propuesta sin guardar todavía"><i class="fa-solid fa-rotate"></i> Regenerar</button>
                 </div>
                 <button type="button" id="btn-reintentar-titulos" class="btn-titulos-fallidos" title="Reintentar todos los títulos con Error de IA (Editar) de esta asignatura"><i class="fa-solid fa-arrows-rotate"></i> Reintentar títulos fallidos de la asignatura</button>
                 
-                <label class="form-label">Contenido (Reverso) - Admite LaTeX completo</label>
-                <textarea id="edit-contenido" placeholder="Sea $f$ una función..." style="height: 220px; width: 100%; font-family: monospace; font-size: 0.95em; background: #111; border: 1px solid var(--surface-2); border-radius: 8px; padding: 12px; color: #ddd; resize: vertical; box-sizing: border-box; line-height: 1.5;"></textarea>
+                <div class="editor-toolbar-inline">
+                    <label class="form-label" style="margin:0;">Contenido (Reverso) - Admite LaTeX completo</label>
+                    <button type="button" id="btn-toggle-editor-preview" class="btn-ghost" title="Mostrar/Ocultar vista previa LaTeX"><i class="fa-solid fa-eye" aria-hidden="true"></i> Vista previa</button>
+                </div>
+                <div id="editor-workspace-grid" class="editor-workspace-grid">
+                    <textarea id="edit-contenido" placeholder="Sea $f$ una función..." style="height: 220px; width: 100%; font-family: monospace; font-size: 0.95em; background: var(--bg-color); border: 1px solid var(--surface-2); border-radius: 8px; padding: 12px; color: var(--text-main); resize: vertical; box-sizing: border-box; line-height: 1.5;"></textarea>
+                    <div id="editor-preview-box" class="editor-preview-box hidden" aria-live="polite"></div>
+                </div>
                 
                 <div style="display:flex; gap:15px; margin-top: 15px;">
                     <div style="flex:1;">
@@ -456,7 +517,7 @@
                         </button>
                     </div>
 
-                    <div style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px dashed #222; padding-top: 15px;">
+                    <div style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px dashed var(--border); padding-top: 15px;">
                         <button id="btn-cancelaredicion" class="btn-modern btn-neutral">
                             <div class="btn-content"><i class="fa-solid fa-ban"></i> <span>Cancelar</span></div>
                         </button>
@@ -472,7 +533,7 @@
             <div id="json-editor-card" class="card hidden">
                 <div class="panel-header">
                     <div>
-                        <h3 style="color: #4da6e8;">Editor JSON Crudo</h3>
+                        <h3 style="color: var(--status-blue-text);">Editor JSON Crudo</h3>
                         <p>Modifica la estructura base de esta asignatura bajo tu propio riesgo</p>
                     </div>
                     <button id="btn-volver-visual" class="btn-modern btn-success" style="padding: 8px 14px; font-size: 0.85em; font-weight: bold;">
@@ -480,7 +541,7 @@
                     </button>
                 </div>
                 
-                <textarea id="json-editor-area" style="height:450px; width:100%; font-family: 'Courier New', Courier, monospace; font-size: 0.9em; background: #0a0a0a; border: 1px solid #2a2a2a; border-radius: 8px; padding: 12px; color: #a9b7c6; resize: vertical; box-sizing: border-box;"></textarea>
+                <textarea id="json-editor-area" style="height:450px; width:100%; font-family: 'Courier New', Courier, monospace; font-size: 0.9em; background: var(--bg-color); border: 1px solid var(--border); border-radius: 8px; padding: 12px; color: var(--status-blue-text); resize: vertical; box-sizing: border-box;"></textarea>
                 
                 <div style="margin-top:20px; display:flex; justify-content:space-between; align-items:center; border-top: 1px solid var(--surface-2); padding-top: 15px;">
                     <button id="btn-descargarasignaturaactual" class="btn-ghost" style="display:flex; align-items:center; gap:8px;">
@@ -502,8 +563,8 @@
                 <h3>Importar Contenido</h3>
                 
                 <div style="display:flex; gap:10px; margin-bottom:15px; border-bottom:1px solid var(--surface-2); padding-bottom:10px;">
-                    <button id="tab-import-json" style="background:none; border:none; color:var(--accent); font-weight:bold; cursor:pointer; border-bottom: 2px solid var(--accent);">JSON</button>
-                    <button id="tab-import-latex" style="background:none; border:none; color:var(--text-subtle);; cursor:pointer;">LaTeX</button>
+                    <button id="tab-import-json" style="background:none; border:none; color:var(--accent-text); font-weight:bold; cursor:pointer; border-bottom: 2px solid var(--accent);">JSON</button>
+                    <button id="tab-import-latex" style="background:none; border:none; color:var(--text-subtle); cursor:pointer;">LaTeX</button>
                 </div>
 
                 <div id="panel-import-json">
@@ -517,15 +578,14 @@
 
                 <div id="panel-import-latex" class="hidden">
                     <p style="font-size:0.8em; color:var(--text-muted); margin-top:0;">
-                        El parser creará tarjetas de <code>\defi</code>, <code>\prop</code>, <code>\teorema</code>, <code>\lema</code>, <code>\coro</code>, <code>\ejemplo</code> y demostraciones
-                        <br>Detecta automáticamente <code>\begin{demostración}</code> y la anexa al concepto anterior.
-                        <br> Tú tira el código y que sea lo que Dios quiera.
+                        El parser creará tarjetas de <code>\defi</code>, <code>\prop</code>, <code>\teorema</code>, <code>\lema</code>, <code>\coro</code>, <code>\ejemplo</code> y demostraciones.
+                        <br>Detecta automáticamente <code>\begin{demostracion}</code> (con o sin tilde) y la anexa al concepto anterior.
                     </p>
                     <div style="display:flex; gap:10px; margin-bottom:10px;">
                         <input type="number" id="latex-tema-input" placeholder="Nº Tema" value="1" style="width:50px;">
-                        <span style="font-size:0.8em; color:var(--text-subtle);; align-self:center;">Tema (asignado a todas las tarjetas)</span>
+                        <span style="font-size:0.8em; color:var(--text-subtle); align-self:center;">Tema (asignado a todas las tarjetas)</span>
                     </div>
-                    <textarea id="import-area-latex" placeholder="\defi[Título]{Contenido...}" style="height:200px; font-family:monospace; color:#a9b7c6; background:#0f0e0e;"></textarea>
+                    <textarea id="import-area-latex" placeholder="\defi[Título]{Contenido...}" style="height:200px; font-family:monospace; color:var(--status-blue-text); background:var(--bg-color);"></textarea>
                     <div style="margin-top:15px; text-align:right;">
                         <button id="btn-cancelaredicion-4" class="btn-cancel">Cancelar</button>
                         <button id="btn-procesarimportacionlatex" class="btn-save-latex">Traducir LaTex</button>
@@ -537,43 +597,47 @@
         </div>
 
         <div id="dashboard-col" class="right-col hidden">
+            <div class="dashboard-toolbar" aria-label="Gestión del panel">
+                <span class="dashboard-toolbar-title"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Panel</span>
+                <div class="dashboard-toolbar-actions">
+                    <button type="button" id="btn-exportar-flojos" class="dash-mini-btn" title="Copiar o descargar informe de conceptos flojos para IA"><i class="fa-solid fa-file-export" aria-hidden="true"></i> Informe IA</button>
+                    <button type="button" id="btn-gestionar-widgets" class="dash-mini-btn" title="Mostrar, ocultar y reordenar widgets"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Widgets</button>
+                </div>
+            </div>
             <div class="stat-widget" id="mini-pomo-widget" data-widget-id="widget-pomo" style="border-top: 3px solid var(--pomo-work); position:relative; padding-bottom:5px;">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:5px;">
-                    <div style="display:flex; flex-direction:column;">
-                        <span id="mini-mode-label" style="font-weight:bold; color:var(--pomo-work); font-size:0.9em; text-transform:uppercase;">WORK</span>
-                        <span id="mini-cycle-info" style="font-size:0.7em; color:var(--text-subtle);;">Largo en: 4</span>
-                    </div>
+                <div class="stat-title" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <span id="mini-mode-label" style="font-weight:bold; color:var(--pomo-work); font-size:0.95em; text-transform:uppercase;">POMODORO</span>
+                    <span id="mini-cycle-info" style="font-size:0.8em; color:var(--text-subtle); text-transform:none; letter-spacing:0;">Largo en: 4</span>
                     <button id="btn-abrirmodalpomodoro" 
-                            style="background:none; border:none; cursor:pointer; font-size:1.4em; padding:0; line-height:1; opacity:0.7; transition:transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); color: var(--pomo-work);" 
-                            title="Abrir Temporizador">
-                        <i class="fa-solid fa-hourglass-end" style="transition: color 0.3s ease;"></i>
-                    </button>
+                            style="background:none; border:none; cursor:pointer; font-size:1.35em; padding:0; line-height:1; opacity:0.85; transition:transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); color: var(--pomo-work);" 
+                            title="Abrir Temporizador" aria-label="Abrir Temporizador"><svg class="pomo-control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 2h12v5c0 2-2 4-4 5 2 1 4 3 4 5v5H6v-5c0-2 2-4 4-5-2-1-4-3-4-5zm2 2v3c0 2 2 3 4 4 2-1 4-2 4-4V4zm4 10-4 4v2h8v-2z"/></svg></button>
                 </div>
 
                 <div style="display:flex; align-items:center; justify-content:center; gap:12px; margin: 10px 0;">
-                    <button id="mini-btn-toggle" class="btn-circle-mini" title="Pausar/Reanudar (Espacio)"><i class="fa-solid fa-play"></i></button>
+                    <button id="mini-btn-toggle" class="btn-circle-mini" title="Pausar/Reanudar (Espacio)" aria-label="Iniciar o reanudar temporizador"><svg class="pomo-control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3l15 9-15 9z"/></svg></button>
                     
-                    <div id="mini-timer-display" style="font-family:'Courier New', monospace; font-size:2.2em; font-weight:bold; color:white; letter-spacing:-1px; min-width:90px; text-align:center;">
+                    <div id="mini-timer-display" style="font-family:'Courier New', monospace; font-size:2.2em; font-weight:bold; color:var(--text-main); letter-spacing:-1px; min-width:90px; text-align:center;">
                         00:00
                     </div>
 
-                    <button id="btn-finishpomodoro" class="btn-circle-mini" title="Saltar intervalo"><i class="fa-solid fa-forward"></i></button>
+                    <button id="btn-finishpomodoro" class="btn-circle-mini" title="Saltar intervalo" aria-label="Saltar intervalo"><svg class="pomo-control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 4l10 8L2 20zM12 4l10 8-10 8z"/></svg></button>
                 </div>
 
                 <div style="margin-top:5px;">
                     <div style="display:flex; justify-content:space-between; align-items:flex-end; font-size:0.75em; margin-bottom:4px; padding:0 4px; font-weight:bold;">
-                        <span id="mini-pomo-count" title="Pomodoros restantes" style="color: var(--text-muted);">--🍅</span>
-                        <span id="mini-finish-time" title="Hora estimada de fin" style="color: rgb(87, 144, 115);">--:--</span>
+                        <span id="mini-pomo-count" title="Pomodoros restantes" style="color: var(--text-muted);">--</span>
+                        <span id="mini-finish-time" title="Hora estimada de fin" style="color: var(--status-green-text);">--:--</span>
                     </div>
                     
                     <div style="border-top:1px solid var(--surface-2); padding-top:5px;">
-                        <select id="mini-task-select" style="width:100%; background:#1a1a1a; border:none; font-size:0.67em; color:#aaa; padding:5px; outline:none; border-radius:4px;">
+                        <select id="mini-task-select" style="width:100%; background:var(--card-bg); border:1px solid var(--border); font-size:0.72em; color:var(--text-muted); padding:5px; outline:none; border-radius:4px;">
                             <option value="-1">-- Seleccionar tarea --</option>
                         </select>
+                        <div id="mini-context-label" style="font-size:0.68em; color:var(--text-subtle); margin-top:4px; padding:0 2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Destino: General</div>
                     </div>
                 </div>
             </div>
-            <div class="glass-card stat-widget">
+            <div class="glass-card stat-widget" data-widget-id="widget-montecarlo">
                 <div class="stat-title">Probabilidad de Aprobado</div>
                 
                 <div id="widget-montecarlo-container">
@@ -594,19 +658,19 @@
                     </div>
                 </div>
 
-                <div style="font-size:0.8em; color:var(--text-explicacion);; margin-top:15px; display:flex; justify-content:space-around;">
+                <div style="font-size:0.8em; color:var(--text-explicacion); margin-top:15px; display:flex; justify-content:space-around;">
                     <div style="text-align:center;">
-                        <div id="pomo-done-today" style="font-size:1.2em; font-weight:bold; color:white;">0</div>
-                        <div style="font-size:0.7em; color:var(--text-subtle);;">HECHOS</div>
+                        <div id="pomo-done-today" class="editable-metric" title="Clic para ajustar pomodoros de hoy" style="font-size:1.2em; font-weight:bold; color:var(--text-main);">0</div>
+                        <div style="font-size:0.7em; color:var(--text-subtle);">HECHOS</div>
                     </div>
-                    <div style="width:1px; background:#444;"></div>
+                    <div style="width:1px; background:var(--surface-2);"></div>
                     <div style="text-align:center;">
                         <div id="pomo-goal-today" style="font-size:1.2em; font-weight:bold; color:var(--text-muted);">6</div>
-                        <div style="font-size:0.7em; color:var(--text-subtle);;">META</div>
+                        <div style="font-size:0.7em; color:var(--text-subtle);">META</div>
                     </div>
                 </div>
                 
-                <div id="today-breakdown" style="margin-top:10px; font-size:0.7em; color:var(--text-subtle);; text-align:left; padding-left:10px;">
+                <div id="today-breakdown" style="margin-top:10px; font-size:0.7em; color:var(--text-subtle); text-align:left; padding-left:10px;">
                     </div>
             </div>
             <div class="stat-widget" data-widget-id="widget-constancia">
@@ -614,26 +678,26 @@
                 <div style="display:flex; justify-content:space-between; text-align:center; padding: 10px 0;">
                     
                     <div style="flex:1;">
-                        <div id="stat-streak" style="font-size:2em; font-weight:bold; color:#FFC107;">0</div>
+                        <div id="stat-streak" style="font-size:2em; font-weight:bold; color:var(--status-yellow-text);">0</div>
                         <div style="font-size:0.7em; color:var(--text-muted); text-transform:uppercase;">Días Racha</div>
                     </div>
                     
-                    <div style="width:1px; background:#444;"></div>
+                    <div style="width:1px; background:var(--surface-2);"></div>
                     
                     <div style="flex:1;">
-                        <div id="stat-total-days" style="font-size:2em; font-weight:bold; color:#2196F3;">0</div>
+                        <div id="stat-total-days" style="font-size:2em; font-weight:bold; color:var(--status-blue-text);">0</div>
                         <div style="font-size:0.7em; color:var(--text-muted); text-transform:uppercase;">Días Totales</div>
                     </div>
 
-                    <div style="width:1px; background:#444;"></div>
+                    <div style="width:1px; background:var(--surface-2);"></div>
 
                     <div style="flex:1;">
-                        <div id="stat-avg" style="font-size:2em; font-weight:bold; color:#4CAF50;">0</div>
+                        <div id="stat-avg" style="font-size:2em; font-weight:bold; color:var(--status-green-text);">0</div>
                         <div style="font-size:0.7em; color:var(--text-muted); text-transform:uppercase;">Tarjetas/Día</div>
                     </div>
                 </div>
                 
-                <div id="streak-msg" style="text-align:center; margin-top:10px; font-size:0.75em; font-style:italic; color:var(--text-subtle);;">
+                <div id="streak-msg" style="text-align:center; margin-top:10px; font-size:0.75em; font-style:italic; color:var(--text-subtle);">
                     Calculando...
                 </div>
             </div>
@@ -642,9 +706,9 @@
                 
                 <div id="dist-bars"></div>
                 
-                <div style="margin-top:10px; font-size:0.75em; color:var(--text-subtle);; display:flex; justify-content:space-between; align-items:center;">
+                <div style="margin-top:10px; font-size:0.75em; color:var(--text-subtle); display:flex; justify-content:space-between; align-items:center;">
                     <span title="Tarjetas pendientes para hoy">
-                        Hoy: <strong id="today-cards-count" style="color:var(--status-yellow);">0</strong>
+                        Hoy: <strong id="today-cards-count" style="color:var(--status-yellow-text);">0</strong>
                     </span>
                     <span>
                         Total: <strong id="total-cards-count" style="color:var(--text-main);">0</strong>
@@ -662,8 +726,8 @@
                 <div style="display:flex; height:100px; align-items:flex-end; gap:5px; padding-top:10px; position:relative;" id="weekly-chart-container">
                     </div>
                 <div style="display:flex; justify-content:space-between; margin-top:10px; font-size:0.7em; color:var(--text-muted);">
-                    <span>Meta cumplida: <strong id="weekly-goals-met" style="color:#FFC107">0/7</strong> días</span>
-                    <span>Total: <strong id="weekly-total" style="color:white">0</strong> pomos</span>
+                    <span>Meta cumplida: <strong id="weekly-goals-met" style="color:var(--status-yellow-text)">0/7</strong> días</span>
+                    <span>Total: <strong id="weekly-total" style="color:var(--text-main)">0</strong> pomos</span>
                 </div>
             </div>
 
@@ -677,8 +741,9 @@
             <div class="stat-widget" data-widget-id="widget-deuda">
                 <div class="stat-title">Deuda de Estudio</div>
                 <div style="text-align:center;">
-                    <div id="deuda-score" style="color:#f44336;">0</div>
+                    <div id="deuda-score" style="color:var(--status-red-text);">0</div>
                     <div style="font-size:0.65em; color:var(--text-muted); text-transform:uppercase; margin-top:2px;">puntos de deuda</div>
+                    <p class="widget-hint-sub">Tarjetas vencidas ponderadas por dificultad (Fácil 0.5 · Bien 1 · Difícil 2 · Mal 4).</p>
                 </div>
                 <div id="deuda-breakdown" class="deuda-breakdown"></div>
             </div>
@@ -697,19 +762,19 @@
                 <div class="stat-title">Eficiencia de Sesión</div>
                 <div class="eficiencia-grid">
                     <div class="eficiencia-cell">
-                        <div id="ef-tarjetas" class="eficiencia-num" style="color:#4CAF50;">0</div>
+                        <div id="ef-tarjetas" class="eficiencia-num" style="color:var(--status-green-text);">0</div>
                         <div class="eficiencia-label">Tarjetas</div>
                     </div>
                     <div class="eficiencia-cell">
-                        <div id="ef-ratio" class="eficiencia-num" style="color:#2196F3;">-</div>
+                        <div id="ef-ratio" class="eficiencia-num" style="color:var(--status-blue-text);">-</div>
                         <div class="eficiencia-label">T/pomo</div>
                     </div>
                     <div class="eficiencia-cell">
-                        <div id="ef-facilidad" class="eficiencia-num" style="color:#FFC107;">-</div>
+                        <div id="ef-facilidad" class="eficiencia-num" style="color:var(--status-yellow-text);">-</div>
                         <div class="eficiencia-label">% Fáciles</div>
                     </div>
                     <div class="eficiencia-cell">
-                        <div id="ef-sesiones" class="eficiencia-num" style="color:#FF9800;">0</div>
+                        <div id="ef-sesiones" class="eficiencia-num" style="color:var(--status-yellow-text);">0</div>
                         <div class="eficiencia-label">Pomos hoy</div>
                     </div>
                 </div>
@@ -728,11 +793,12 @@
             <!-- WIDGET: Calendario -->
             <div class="stat-widget" data-widget-id="widget-calendario">
                 <div class="stat-title" style="display:flex; justify-content:space-between; align-items:center;">
-                    <button id="btn-cambiarmes" style="background:none; border:none; color:var(--text-muted); cursor:pointer;">&#9668;</button>
+                    <button id="btn-cambiarmes" style="background:none; border:none; color:var(--text-muted); cursor:pointer;" title="Mes anterior" aria-label="Mes anterior">&#9668;</button>
                     <span id="calendar-month-title">Cargando...</span>
                     <div style="display:flex; align-items:center; gap:6px;">
-                        <button id="btn-add-fecha" title="Añadir fecha clave"><i class="fa-regular fa-calendar-plus"></i></button>
-                        <button id="btn-cambiarmes-2" style="background:none; border:none; color:var(--text-muted); cursor:pointer;">&#9658;</button>
+                        <button type="button" id="btn-open-fechas" class="dash-mini-btn" title="Gestionar fechas clave"><i class="fa-regular fa-calendar-days" aria-hidden="true"></i></button>
+                        <button id="btn-add-fecha" title="Abrir planificador de exámenes"><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i></button>
+                        <button id="btn-cambiarmes-2" style="background:none; border:none; color:var(--text-muted); cursor:pointer;" title="Mes siguiente" aria-label="Mes siguiente">&#9658;</button>
                     </div>
                 </div>
                 
@@ -750,8 +816,8 @@
 
                 <!-- Próximos eventos -->
                 <div id="upcoming-events-section" style="margin-top:10px; display:none;">
-                    <div style="font-size:0.72em; color:var(--text-subtle);; text-transform:uppercase; letter-spacing:1px; margin-bottom:5px;">Próximos eventos</div>
-                    <ul id="upcoming-events-list"></ul>
+                    <div style="font-size:0.72em; color:var(--text-subtle); text-transform:uppercase; letter-spacing:1px; margin-bottom:5px;">Próximos eventos</div>
+                    <ul id="upcoming-events-list" style="list-style:none; padding:0; margin:0;"></ul>
                 </div>
             </div>
 
@@ -766,26 +832,24 @@
                 <ul id="pending-list-items" class="section-list"></ul>
             </div>
         </div>
-
-        </div>
     </div>
 </div>
 
 <!-- MODAL: Resumen de Sesión Pomodoro -->
 <div id="resumen-sesion-modal">
     <div class="resumen-card">
-        <div class="resumen-title">🍅 Pomodoro completado</div>
+        <div class="resumen-title"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i> Pomodoro completado</div>
         <div class="resumen-stats">
             <div class="resumen-stat">
-                <div id="rsm-tarjetas" class="resumen-num" style="color:#4CAF50;">0</div>
+                <div id="rsm-tarjetas" class="resumen-num" style="color:var(--status-green-text);">0</div>
                 <div class="resumen-lbl">Tarjetas</div>
             </div>
             <div class="resumen-stat">
-                <div id="rsm-facilidad" class="resumen-num" style="color:#2196F3;">-</div>
+                <div id="rsm-facilidad" class="resumen-num" style="color:var(--status-blue-text);">-</div>
                 <div class="resumen-lbl">% Fáciles</div>
             </div>
             <div class="resumen-stat">
-                <div id="rsm-deuda" class="resumen-num" style="color:#FF9800;">-</div>
+                <div id="rsm-deuda" class="resumen-num" style="color:var(--status-yellow-text);">-</div>
                 <div class="resumen-lbl">Δ Deuda</div>
             </div>
         </div>
@@ -846,11 +910,11 @@
         </div>
 
         <!-- ── Tab bar ── -->
-        <div id="settings-tabs" style="display:flex; border-bottom:1px solid #2a2a2a; margin-bottom:18px; gap:2px; flex-wrap:wrap;">
+        <div id="settings-tabs" style="display:flex; border-bottom:1px solid var(--border); margin-bottom:18px; gap:2px; flex-wrap:wrap;">
             <button class="stab stab-active" data-stab="tab-horario" onclick="cambiarPestanaAjustes('tab-horario')"><i class="fa-regular fa-calendar stab-icon"></i> Horario</button>
             <button class="stab" data-stab="tab-apariencia" onclick="cambiarPestanaAjustes('tab-apariencia')"><i class="fa-solid fa-palette stab-icon"></i> Apariencia</button>
             <button class="stab" data-stab="tab-sonido" onclick="cambiarPestanaAjustes('tab-sonido')"><i class="fa-solid fa-volume-high stab-icon"></i> Sonido</button>
-            <button class="stab" data-stab="tab-pomodoro" onclick="cambiarPestanaAjustes('tab-pomodoro')">🍅 Pomodoro</button>
+            <button class="stab" data-stab="tab-pomodoro" onclick="cambiarPestanaAjustes('tab-pomodoro')"><i class="fa-solid fa-stopwatch stab-icon"></i> Pomodoro</button>
             <button class="stab" data-stab="tab-ia" onclick="cambiarPestanaAjustes('tab-ia')"><i class="fa-solid fa-eye-low-vision stab-icon"></i> IA</button>
             <button class="stab" data-stab="tab-cuenta" onclick="cambiarPestanaAjustes('tab-cuenta')"><i class="fa-solid fa-house-user stab-icon"></i> Cuenta</button>
             <button class="stab" data-stab="tab-datos" onclick="cambiarPestanaAjustes('tab-datos')"><i class="fa-solid fa-floppy-disk stab-icon"></i> Datos</button>
@@ -864,13 +928,13 @@
             <p style="font-size:0.8em; color:var(--text-muted); margin-bottom:10px;">Haz clic en un día para editar tus objetivos.</p>
             <div id="schedule-grid-container" class="schedule-grid"></div>
             <div id="day-editor-panel" class="hidden">
-                <h5 id="day-editor-title" style="margin:0 0 10px 0; color:var(--accent);">Editar Lunes</h5>
+                <h5 id="day-editor-title" style="margin:0 0 10px 0; color:var(--accent-text);">Editar Lunes</h5>
                 <div style="display:flex; gap:5px; align-items:center;">
                     <select id="sch-subject-select" style="flex-grow:1; font-size:0.9em; padding:5px;"></select>
                     <input type="number" id="sch-pomo-input" value="1" style="width:50px; text-align:center; padding:5px;">
                     <button id="btn-guardarhorariodia" style="padding:5px 10px; background:var(--accent); border:none; cursor:pointer; font-weight:bold;">Guardar</button>
                 </div>
-                <p style="font-size:0.7em; color:var(--text-subtle);; margin-top:5px;">* Poner 0 para eliminar la asignatura de este día.</p>
+                <p style="font-size:0.7em; color:var(--text-subtle); margin-top:5px;">* Poner 0 para eliminar la asignatura de este día.</p>
             </div>
         </div>
 
@@ -878,10 +942,10 @@
              TAB: APARIENCIA
         ══════════════════════════════════════════════ -->
         <div id="tab-apariencia" class="stab-panel hidden">
-            <h5 style="color:var(--accent); border-bottom:1px solid var(--surface-2); margin-bottom:12px;">Colores de asignaturas</h5>
+            <h5 style="color:var(--accent-text); border-bottom:1px solid var(--surface-2); margin-bottom:12px;">Colores de asignaturas</h5>
             <div id="settings-colors-list" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;"></div>
 
-            <h5 style="color:var(--accent); border-bottom:1px solid var(--surface-2); margin-bottom:12px;">Estilo visual</h5>
+            <h5 style="color:var(--accent-text); border-bottom:1px solid var(--surface-2); margin-bottom:12px;">Estilo visual</h5>
             <div class="setting-row">
                 <label>Estilo Visual de Botones</label>
                 <select id="set-visual-theme" style="width:190px; text-align:left;">
@@ -916,39 +980,41 @@
                     <option value="abyss">OLED Abyss</option>
                     <option value="terminal">Retro Terminal</option>
                     <option value="yahrnam">Yahrnam</option>
+                    <option value="vaporwave">Vaporwave</option>
+                    <option value="academia">Academia</option>
                     <option value="custom">Personalizado...</option>
                 </select>
             </div>
-                <h5 style="color:var(--accent); border-bottom:1px solid var(--surface-2); margin-bottom:12px;"><i class="fa-solid fa-palette"></i> Personalización atómica</h5>
-                <div style="background:rgba(0,0,0,0.2); padding:15px; border-radius:6px; border: 1px solid var(--border); max-height: 400px; overflow-y: auto;">
-                    <h4 style="margin: 0 0 10px 0; color: var(--accent); font-size: 0.85em; text-transform: uppercase;">Base del Sistema</h4>
+                <h5 style="color:var(--accent-text); border-bottom:1px solid var(--surface-2); margin-bottom:12px;"><i class="fa-solid fa-palette"></i> Personalización atómica</h5>
+                <div style="background:color-mix(in srgb, var(--bg-color) 20%, transparent); padding:15px; border-radius:6px; border: 1px solid var(--border); max-height: 400px; overflow-y: auto;">
+                    <h4 style="margin: 0 0 10px 0; color:var(--accent-text); font-size: 0.85em; text-transform: uppercase;">Base del Sistema</h4>
                     <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom: 20px;">
-                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:#ccc;">Fondo App <input type="color" class="color-picker-dinamico" data-var="--bg-color"></label>
-                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:#ccc;">Menú Lateral <input type="color" class="color-picker-dinamico" data-var="--menu-color"></label>
-                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:#ccc;">Tarjetas/Paneles <input type="color" class="color-picker-dinamico" data-var="--card-bg"></label>
-                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:#ccc;">Texto <input type="color" class="color-picker-dinamico" data-var="--text-main"></label>
-                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:#ccc;">Bordes <input type="color" class="color-picker-dinamico" data-var="--border"></label>
-                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:#ccc;">Acento Global <input type="color" class="color-picker-dinamico" data-var="--accent"></label>
+                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:var(--text-main);">Fondo App <input type="color" class="color-picker-dinamico" data-var="--bg-color"></label>
+                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:var(--text-main);">Menú Lateral <input type="color" class="color-picker-dinamico" data-var="--menu-color"></label>
+                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:var(--text-main);">Tarjetas/Paneles <input type="color" class="color-picker-dinamico" data-var="--card-bg"></label>
+                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:var(--text-main);">Texto <input type="color" class="color-picker-dinamico" data-var="--text-main"></label>
+                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:var(--text-main);">Bordes <input type="color" class="color-picker-dinamico" data-var="--border"></label>
+                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:var(--text-main);">Acento Global <input type="color" class="color-picker-dinamico" data-var="--accent"></label>
                     </div>
 
-                    <h4 style="margin: 0 0 10px 0; color: var(--accent); font-size: 0.85em; text-transform: uppercase;">Temporizador</h4>
+                    <h4 style="margin: 0 0 10px 0; color:var(--accent-text); font-size: 0.85em; text-transform: uppercase;">Temporizador</h4>
                     <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px; margin-bottom: 20px;">
-                        <label style="display:flex; flex-direction:column; align-items:center; font-size:0.8em; color:#ccc; gap:5px;">Trabajo <input type="color" class="color-picker-dinamico" data-var="--pomo-work"></label>
-                        <label style="display:flex; flex-direction:column; align-items:center; font-size:0.8em; color:#ccc; gap:5px;">C. Corto <input type="color" class="color-picker-dinamico" data-var="--pomo-short"></label>
-                        <label style="display:flex; flex-direction:column; align-items:center; font-size:0.8em; color:#ccc; gap:5px;">C. Largo <input type="color" class="color-picker-dinamico" data-var="--pomo-long"></label>
+                        <label style="display:flex; flex-direction:column; align-items:center; font-size:0.8em; color:var(--text-main); gap:5px;">Trabajo <input type="color" class="color-picker-dinamico" data-var="--pomo-work"></label>
+                        <label style="display:flex; flex-direction:column; align-items:center; font-size:0.8em; color:var(--text-main); gap:5px;">C. Corto <input type="color" class="color-picker-dinamico" data-var="--pomo-short"></label>
+                        <label style="display:flex; flex-direction:column; align-items:center; font-size:0.8em; color:var(--text-main); gap:5px;">C. Largo <input type="color" class="color-picker-dinamico" data-var="--pomo-long"></label>
                     </div>
 
-                    <h4 style="margin: 0 0 10px 0; color: var(--accent); font-size: 0.85em; text-transform: uppercase;">Feedback de Estudio</h4>
+                    <h4 style="margin: 0 0 10px 0; color:var(--accent-text); font-size: 0.85em; text-transform: uppercase;">Feedback de Estudio</h4>
                     <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
-                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:#ccc;">Bien / Éxito <input type="color" class="color-picker-dinamico" data-var="--status-green"></label>
-                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:#ccc;">Crítica / Error <input type="color" class="color-picker-dinamico" data-var="--status-red"></label>
-                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:#ccc;">Difícil / Aviso <input type="color" class="color-picker-dinamico" data-var="--status-yellow"></label>
-                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:#ccc;">Fácil / Info <input type="color" class="color-picker-dinamico" data-var="--status-blue"></label>
+                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:var(--text-main);">Bien / Éxito <input type="color" class="color-picker-dinamico" data-var="--status-green"></label>
+                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:var(--text-main);">Crítica / Error <input type="color" class="color-picker-dinamico" data-var="--status-red"></label>
+                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:var(--text-main);">Difícil / Aviso <input type="color" class="color-picker-dinamico" data-var="--status-yellow"></label>
+                        <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.85em; color:var(--text-main);">Fácil / Info <input type="color" class="color-picker-dinamico" data-var="--status-blue"></label>
                     </div>
                 
             </div>
             <div style="margin-top: 15px; border-top: 1px solid var(--surface-2); padding-top: 15px;">
-                <h4 style="margin-top: 0; color: var(--accent);">Gestión de Interfaz</h4>
+                <h4 style="margin-top: 0; color:var(--accent-text);">Gestión de Interfaz</h4>
                 <button id="btn-restaurar-widgets" class="btn-modern btn-neutral" style="width: 100%; padding: 10px;">
                     <i class="fa-solid fa-rotate-left"></i> Restaurar diseño de Widgets por defecto
                 </button>
@@ -959,29 +1025,29 @@
              TAB: SONIDO
         ══════════════════════════════════════════════ -->
         <div id="tab-sonido" class="stab-panel hidden">
-            <h5 style="color:var(--accent); border-bottom:1px solid var(--surface-2); margin-bottom:12px; text-transform:uppercase;"><i class="fa-solid fa-volume-high"></i> Control de Audio</h5>
+            <h5 style="color:var(--accent-text); border-bottom:1px solid var(--surface-2); margin-bottom:12px; text-transform:uppercase;"><i class="fa-solid fa-volume-high"></i> Control de Audio</h5>
             
             <!-- Mute Global -->
-            <div style="background:rgba(0,0,0,0.2); padding:12px; border-radius:6px; margin-bottom:15px; border: 1px solid var(--border);">
-                <button id="toggle-mute-indicator" style="background:none; border:none; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; padding:0;" onclick="State.set('audioMuted', !State.get('audioMuted'))">
-                    <div id="mute-icon" style="font-size:1.4em; transition:all 0.2s; color:#f48080;">
-                        <i class="fa-solid fa-volume-mute"></i>
+            <div style="background:color-mix(in srgb, var(--bg-color) 20%, transparent); padding:12px; border-radius:6px; margin-bottom:15px; border: 1px solid var(--border);">
+                <button id="toggle-mute-indicator" style="background:none; border:none; color:var(--text-main); cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; padding:0;" onclick="State.set('audioMuted', !State.get('audioMuted'))">
+                    <div id="mute-icon" style="font-size:1.4em; transition:all 0.2s; color:var(--text-muted);">
+                        <i class="fa-solid fa-volume-high"></i>
                     </div>
                     <span style="font-weight:bold; flex:1; text-align:left;">Silenciar TODO el audio</span>
                 </button>
             </div>
 
             <!-- ALARMA DE POMODORO -->
-            <div style="background:rgba(200,50,50,0.1); padding:12px; border-radius:6px; margin-bottom:15px; border: 1px solid rgba(200,50,50,0.3);">
-                <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-                    <button id="alarm-toggle-btn" style="background:none; border:none; cursor:pointer; font-size:1.4em; padding:0; transition:all 0.2s; color:#f48080;" onclick="State.set('soundSettings', {...State.get('soundSettings'), alarm: {...State.get('soundSettings').alarm, enabled: !State.get('soundSettings').alarm.enabled}})">
+            <div style="background:color-mix(in srgb, var(--status-red) 10%, transparent); padding:12px; border-radius:6px; margin-bottom:15px; border: 1px solid color-mix(in srgb, var(--status-red) 30%, transparent);">
+                <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; cursor:pointer;" onclick="if(event.target.id!=='alarm-toggle-btn' && !event.target.closest('#alarm-toggle-btn')) document.getElementById('alarm-toggle-btn').click()">
+                    <button id="alarm-toggle-btn" style="background:none; border:none; cursor:pointer; font-size:1.4em; padding:0; transition:all 0.2s; color:var(--status-red-text);" onclick="State.set('soundSettings', {...State.get('soundSettings'), alarm: {...State.get('soundSettings').alarm, enabled: !State.get('soundSettings').alarm.enabled}})">
                         <i class="fa-solid fa-bell"></i>
                     </button>
-                    <label style="font-weight:bold; color:#f48080; flex:1; cursor:pointer; margin:0;">Alarma de Pomodoro</label>
+                    <label style="font-weight:bold; color:var(--status-red-text); flex:1; cursor:pointer; margin:0;">Alarma de Pomodoro</label>
                 </div>
                 
                 <div style="margin-bottom:10px; margin-left:30px;">
-                    <select id="alarm-select" onchange="State.set('alarmTrack', this.value)" style="width:100%; padding:6px; background:#1a1a1a; border:1px solid var(--border); color:#aaa; border-radius:4px;">
+                    <select id="alarm-select" onchange="State.set('alarmTrack', this.value)" style="width:100%; padding:6px; background:var(--card-bg); border:1px solid var(--border); color:var(--text-muted); border-radius:4px;">
                         <option value="custom">Trofeo ps3 (defecto)</option>
                         <option value="mario">Mario conquistar mundo</option>
                         <option value="campana">Campana Notre Dame</option>
@@ -991,32 +1057,32 @@
                 </div>
                 
                 <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; margin-left:30px;">
-                    <button style="padding:6px 10px; background:rgba(100,150,255,0.2); border:1px solid #4481ff; color:#4481ff; border-radius:4px; cursor:pointer; font-weight:bold; transition:all 0.2s;" onclick="AudioManager.preview('sfx_' + (State.get('alarmTrack') || 'custom'), 'alarm')"><i class="fa-solid fa-play"></i> Escuchar</button>
+                    <button style="padding:6px 10px; background:color-mix(in srgb, var(--status-blue) 20%, transparent); border:1px solid var(--status-blue); color:var(--status-blue-text); border-radius:4px; cursor:pointer; font-weight:bold; transition:all 0.2s;" onclick="AudioManager.preview('sfx_' + (State.get('alarmTrack') || 'custom'), 'alarm')"><i class="fa-solid fa-play"></i> Escuchar</button>
                     
                 </div>
                 
                 <div style="margin-bottom:8px; margin-left:30px;">
-                    <label style="font-size:0.85em; color:#ccc; display:block; margin-bottom:4px;">Volumen: <span id="alarm-vol-label">100%</span></label>
+                    <label style="font-size:0.85em; color:var(--text-main); display:block; margin-bottom:4px;">Volumen: <span id="alarm-vol-label">100%</span></label>
                     <input type="range" id="alarm-volume" min="0" max="100" value="100" style="width:100%; cursor:pointer;" oninput="onAlarmVolChange(this.value)">
                 </div>
                 
                 <div style="margin-left:30px;">
-                    <label style="font-size:0.85em; color:#ccc; display:block; margin-bottom:4px;">Pitch: <span id="alarm-pitch-label">0</span> semitones</label>
+                    <label style="font-size:0.85em; color:var(--text-main); display:block; margin-bottom:4px;">Pitch: <span id="alarm-pitch-label">0</span> semitones</label>
                     <input type="range" id="alarm-pitch" min="-12" max="12" value="0" style="width:100%; cursor:pointer;" oninput="onAlarmPitchChange(this.value)">
                 </div>
             </div>
 
             <!-- SONIDO DE RECOMPENSA -->
-            <div style="background:rgba(75,200,75,0.1); padding:12px; border-radius:6px; margin-bottom:15px; border: 1px solid rgba(75,200,75,0.3);">
-                <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-                    <button id="reward-toggle-btn" style="background:none; border:none; cursor:pointer; font-size:1.4em; padding:0; transition:all 0.2s; color:#4bff4b;" onclick="State.set('soundSettings', {...State.get('soundSettings'), reward: {...State.get('soundSettings').reward, enabled: !State.get('soundSettings').reward.enabled}})">
+            <div style="background:color-mix(in srgb, var(--status-green) 10%, transparent); padding:12px; border-radius:6px; margin-bottom:15px; border: 1px solid color-mix(in srgb, var(--status-green) 30%, transparent);">
+                <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; cursor:pointer;" onclick="if(event.target.id!=='reward-toggle-btn' && !event.target.closest('#reward-toggle-btn')) document.getElementById('reward-toggle-btn').click()">
+                    <button id="reward-toggle-btn" style="background:none; border:none; cursor:pointer; font-size:1.4em; padding:0; transition:all 0.2s; color:var(--status-green-text);" onclick="State.set('soundSettings', {...State.get('soundSettings'), reward: {...State.get('soundSettings').reward, enabled: !State.get('soundSettings').reward.enabled}})">
                         <i class="fa-solid fa-star"></i>
                     </button>
-                    <label style="font-weight:bold; color:#4bff4b; flex:1; cursor:pointer; margin:0;">Sonido de Recompensa (Fácil)</label>
+                    <label style="font-weight:bold; color:var(--status-green-text); flex:1; cursor:pointer; margin:0;">Sonido de Recompensa (Fácil)</label>
                 </div>
                 
                 <div style="margin-bottom:10px; margin-left:30px;">
-                    <select id="reward-select" onchange="State.set('rewardTrack', this.value)" style="width:100%; padding:6px; background:#1a1a1a; border:1px solid var(--border); color:#aaa; border-radius:4px;">
+                    <select id="reward-select" onchange="State.set('rewardTrack', this.value)" style="width:100%; padding:6px; background:var(--card-bg); border:1px solid var(--border); color:var(--text-muted); border-radius:4px;">
                         <option value="warning">Warning Mario</option>
                         <option value="coin">Moneda</option>
                         <option value="estrellita">Estrellita</option>
@@ -1024,62 +1090,62 @@
                 </div>
                 
                 <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; margin-left:30px;">
-                    <button style="padding:6px 10px; background:rgba(100,150,255,0.2); border:1px solid #4481ff; color:#4481ff; border-radius:4px; cursor:pointer; font-weight:bold; transition:all 0.2s;" onclick="AudioManager.preview('sfx_' + (State.get('rewardTrack') || 'warning'), 'reward')"><i class="fa-solid fa-play"></i> Escuchar</button>
+                    <button style="padding:6px 10px; background:color-mix(in srgb, var(--status-blue) 20%, transparent); border:1px solid var(--status-blue); color:var(--status-blue-text); border-radius:4px; cursor:pointer; font-weight:bold; transition:all 0.2s;" onclick="AudioManager.preview('sfx_' + (State.get('rewardTrack') || 'warning'), 'reward')"><i class="fa-solid fa-play"></i> Escuchar</button>
                     
                 </div>
                 
                 <div style="margin-bottom:8px; margin-left:30px;">
-                    <label style="font-size:0.85em; color:#ccc; display:block; margin-bottom:4px;">Volumen: <span id="reward-vol-label">100%</span></label>
+                    <label style="font-size:0.85em; color:var(--text-main); display:block; margin-bottom:4px;">Volumen: <span id="reward-vol-label">100%</span></label>
                     <input type="range" id="reward-volume" min="0" max="100" value="100" style="width:100%; cursor:pointer;" oninput="onRewardVolChange(this.value)">
                 </div>
                 
                 <div style="margin-left:30px;">
-                    <label style="font-size:0.85em; color:#ccc; display:block; margin-bottom:4px;">Pitch: <span id="reward-pitch-label">0</span> semitones</label>
+                    <label style="font-size:0.85em; color:var(--text-main); display:block; margin-bottom:4px;">Pitch: <span id="reward-pitch-label">0</span> semitones</label>
                     <input type="range" id="reward-pitch" min="-12" max="12" value="0" style="width:100%; cursor:pointer;" oninput="onRewardPitchChange(this.value)">
                 </div>
             </div>
             <!--Sonido de fallo-->
-            <div style="background:rgba(255,152,0,0.1); padding:12px; border-radius:6px; margin-bottom:15px; border: 1px solid rgba(255,152,0,0.3);">
-                <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-                    <button id="hard-toggle-btn" style="background:none; border:none; cursor:pointer; font-size:1.4em; padding:0; transition:all 0.2s; color:#FF9800;" onclick="State.set('soundSettings', {...State.get('soundSettings'), hard: {...(State.get('soundSettings').hard || {volume:100, pitch:0}), enabled: !(State.get('soundSettings').hard || {}).enabled}})">
+            <div style="background:color-mix(in srgb, var(--status-yellow) 10%, transparent); padding:12px; border-radius:6px; margin-bottom:15px; border: 1px solid color-mix(in srgb, var(--status-yellow) 30%, transparent);">
+                <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; cursor:pointer;" onclick="if(event.target.id!=='hard-toggle-btn' && !event.target.closest('#hard-toggle-btn')) document.getElementById('hard-toggle-btn').click()">
+                    <button id="hard-toggle-btn" style="background:none; border:none; cursor:pointer; font-size:1.4em; padding:0; transition:all 0.2s; color:var(--status-yellow-text);" onclick="State.set('soundSettings', {...State.get('soundSettings'), hard: {...(State.get('soundSettings').hard || {volume:100, pitch:0}), enabled: !(State.get('soundSettings').hard || {}).enabled}})">
                         <i class="fa-solid fa-dumbbell"></i>
                     </button>
-                    <label style="font-weight:bold; color:#FF9800; flex:1; cursor:pointer; margin:0;">Sonido de Esfuerzo (Difícil)</label>
+                    <label style="font-weight:bold; color:var(--status-yellow-text); flex:1; cursor:pointer; margin:0;">Sonido de Esfuerzo (Difícil)</label>
                 </div>
                 
                 <div style="margin-bottom:10px; margin-left:30px;">
-                    <select id="hard-select" onchange="State.set('hardTrack', this.value)" style="width:100%; padding:6px; background:#1a1a1a; border:1px solid var(--border); color:#aaa; border-radius:4px;">
+                    <select id="hard-select" onchange="State.set('hardTrack', this.value)" style="width:100%; padding:6px; background:var(--card-bg); border:1px solid var(--border); color:var(--text-muted); border-radius:4px;">
                         <option value="bump">Golpe Sordo (Bump)</option>
                         <option value="warning">Warning Mario</option>
                     </select>
                 </div>
                 
                 <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; margin-left:30px;">
-                    <button style="padding:6px 10px; background:rgba(100,150,255,0.2); border:1px solid #4481ff; color:#4481ff; border-radius:4px; cursor:pointer; font-weight:bold; transition:all 0.2s;" onclick="AudioManager.preview('sfx_' + (State.get('hardTrack') || 'bump'), 'hard')"><i class="fa-solid fa-play"></i> Escuchar</button>
+                    <button style="padding:6px 10px; background:color-mix(in srgb, var(--status-blue) 20%, transparent); border:1px solid var(--status-blue); color:var(--status-blue-text); border-radius:4px; cursor:pointer; font-weight:bold; transition:all 0.2s;" onclick="AudioManager.preview('sfx_' + (State.get('hardTrack') || 'bump'), 'hard')"><i class="fa-solid fa-play"></i> Escuchar</button>
                 </div>
                 
                 <div style="margin-bottom:8px; margin-left:30px;">
-                    <label style="font-size:0.85em; color:#ccc; display:block; margin-bottom:4px;">Volumen: <span id="hard-vol-label">100%</span></label>
+                    <label style="font-size:0.85em; color:var(--text-main); display:block; margin-bottom:4px;">Volumen: <span id="hard-vol-label">100%</span></label>
                     <input type="range" id="hard-volume" min="0" max="100" value="100" style="width:100%; cursor:pointer;" oninput="onHardVolChange(this.value)">
                 </div>
                 
                 <div style="margin-left:30px;">
-                    <label style="font-size:0.85em; color:#ccc; display:block; margin-bottom:4px;">Pitch: <span id="hard-pitch-label">0</span> semitones</label>
+                    <label style="font-size:0.85em; color:var(--text-main); display:block; margin-bottom:4px;">Pitch: <span id="hard-pitch-label">0</span> semitones</label>
                     <input type="range" id="hard-pitch" min="-12" max="12" value="0" style="width:100%; cursor:pointer;" oninput="onHardPitchChange(this.value)">
                 </div>
             </div>
 
             <!-- SONIDO DE AMBIENTE -->
-            <div style="background:rgba(100,150,255,0.1); padding:12px; border-radius:6px; margin-bottom:15px; border: 1px solid rgba(100,150,255,0.3);">
-                <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
-                    <button id="ambient-toggle-btn" style="background:none; border:none; cursor:pointer; font-size:1.4em; padding:0; transition:all 0.2s; color:#5ab3ff;" onclick="State.set('soundSettings', {...State.get('soundSettings'), ambient: {...State.get('soundSettings').ambient, enabled: !State.get('soundSettings').ambient.enabled}})">
+            <div style="background:color-mix(in srgb, var(--status-blue) 10%, transparent); padding:12px; border-radius:6px; margin-bottom:15px; border: 1px solid color-mix(in srgb, var(--status-blue) 30%, transparent);">
+                <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; cursor:pointer;" onclick="if(event.target.id!=='ambient-toggle-btn' && !event.target.closest('#ambient-toggle-btn')) document.getElementById('ambient-toggle-btn').click()">
+                    <button id="ambient-toggle-btn" style="background:none; border:none; cursor:pointer; font-size:1.4em; padding:0; transition:all 0.2s; color:var(--status-blue-text);" onclick="State.set('soundSettings', {...State.get('soundSettings'), ambient: {...State.get('soundSettings').ambient, enabled: !State.get('soundSettings').ambient.enabled}})">
                         <i class="fa-solid fa-water"></i>
                     </button>
-                    <label style="font-weight:bold; color:#5ab3ff; flex:1; cursor:pointer; margin:0;">Sonido Ambiente (Estudio)</label>
+                    <label style="font-weight:bold; color:var(--status-blue-text); flex:1; cursor:pointer; margin:0;">Sonido Ambiente (Estudio)</label>
                 </div>
                 
                 <div style="margin-bottom:10px; margin-left:30px;">
-                    <select id="ambient-select" onchange="State.set('ambientTrack', this.value)" style="width:100%; padding:6px; background:#1a1a1a; border:1px solid var(--border); color:#aaa; border-radius:4px;">
+                    <select id="ambient-select" onchange="State.set('ambientTrack', this.value)" style="width:100%; padding:6px; background:var(--card-bg); border:1px solid var(--border); color:var(--text-muted); border-radius:4px;">
                         <option value="brownian">Ruido Marrón</option>
                         <option value="Buceo">Submarino</option>
                         <option value="nocheCampera">Noche de verano</option>
@@ -1094,23 +1160,23 @@
                 </div>
                 
                 <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; margin-left:30px;">
-                    <button style="padding:6px 10px; background:rgba(100,150,255,0.2); border:1px solid #4481ff; color:#4481ff; border-radius:4px; cursor:pointer; font-weight:bold; transition:all 0.2s;" onclick="AudioManager.previewLimited(State.get('ambientTrack') || 'brownian', 10)"><i class="fa-solid fa-play"></i> Preview 10s</button>
-                    <button id="ambient-continuous-btn" style="padding:6px 10px; background:rgba(90,179,255,0.2); border:1px solid #5ab3ff; color:#5ab3ff; border-radius:4px; cursor:pointer; font-weight:bold; transition:all 0.2s;" onclick="AudioManager.toggleAmbientSound()"><i class="fa-solid fa-circle-play"></i> Sonido Continuo</button>
+                    <button style="padding:6px 10px; background:color-mix(in srgb, var(--status-blue) 20%, transparent); border:1px solid var(--status-blue); color:var(--status-blue-text); border-radius:4px; cursor:pointer; font-weight:bold; transition:all 0.2s;" onclick="AudioManager.previewLimited(State.get('ambientTrack') || 'brownian', 10)"><i class="fa-solid fa-play"></i> Preview 10s</button>
+                    <button id="ambient-continuous-btn" style="padding:6px 10px; background:color-mix(in srgb, var(--status-blue) 20%, transparent); border:1px solid var(--status-blue); color:var(--status-blue-text); border-radius:4px; cursor:pointer; font-weight:bold; transition:all 0.2s;" onclick="AudioManager.toggleAmbientSound()"><i class="fa-solid fa-circle-play"></i> Sonido Continuo</button>
                 </div>
                 
                 <div style="margin-bottom:8px; margin-left:30px;">
-                    <label style="font-size:0.85em; color:#ccc; display:block; margin-bottom:4px;">Volumen: <span id="ambient-vol-label">80%</span></label>
+                    <label style="font-size:0.85em; color:var(--text-main); display:block; margin-bottom:4px;">Volumen: <span id="ambient-vol-label">80%</span></label>
                     <input type="range" id="ambient-volume" min="0" max="100" value="80" style="width:100%; cursor:pointer;" oninput="onAmbientVolChange(this.value)">
                 </div>
                 
                 <div style="margin-left:30px;">
-                    <label style="font-size:0.85em; color:#ccc; display:block; margin-bottom:4px;">Pitch: <span id="ambient-pitch-label">0</span> semitones</label>
+                    <label style="font-size:0.85em; color:var(--text-main); display:block; margin-bottom:4px;">Pitch: <span id="ambient-pitch-label">0</span> semitones</label>
                     <input type="range" id="ambient-pitch" min="-12" max="12" value="0" style="width:100%; cursor:pointer;" oninput="onAmbientPitchChange(this.value)">
                 </div>
             </div>
 
             <!-- Notas de uso -->
-            <div style="background:rgba(255,200,100,0.1); padding:12px; border-radius:6px; border: 1px solid rgba(255,200,100,0.3); font-size:0.8em; color:#ccc;">
+            <div style="background:color-mix(in srgb, var(--status-yellow) 10%, transparent); padding:12px; border-radius:6px; border: 1px solid color-mix(in srgb, var(--status-yellow) 30%, transparent); font-size:0.8em; color:var(--text-main);">
                 <strong><i class="fa-solid fa-lightbulb"></i> Consejos:</strong>
                 <ul style="margin:5px 0; padding-left:20px;">
                     <li>Usa <strong>Preview</strong> para escuchar antes de aceptar</li>
@@ -1144,11 +1210,17 @@
                 <label style="margin:0">Descanso Largo (cada n pomodoros)</label>
                 <input type="number" id="set-long" value="15">
             </div>
-            <hr style="border: 0; border-top: 1px solid #2a2a2a; margin: 20px 0;">
+            <hr style="border: 0; border-top: 1px solid var(--border); margin: 20px 0;">
             <div class="setting-row">
                 <label style="margin:0">Pomodoros para descanso largo (los n de antes, defecto n=4)</label>
                 <input type="number" id="set-cycles" min="1" max="12" value="4">
             </div>
+            <hr style="border: 0; border-top: 1px solid var(--border); margin: 20px 0;">
+            <div class="setting-row">
+                <label style="margin:0; cursor:pointer;" for="btn-toggle-notificaciones">Notificaciones del sistema al terminar Pomodoro o descanso</label>
+                <button type="button" id="btn-toggle-notificaciones" class="btn-modern btn-neutral" style="min-width:0; padding:6px 12px; font-size:0.8em;">Activar avisos</button>
+            </div>
+            <p id="notificaciones-estado" style="font-size:0.75em; color:var(--text-muted); margin:4px 0 0;"></p>
         </div>
 
         <!-- ══════════════════════════════════════════════
@@ -1158,8 +1230,8 @@
             
             <!-- Selector de Proveedor -->
             <div class="setting-row" style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 15px;">
-                <label style="font-weight: bold; color: var(--accent);">Proveedor de IA:</label>
-                <select id="set-ia-proveedor" style="padding:8px; background: #1a1a1a; border: 1px solid var(--surface-2); color: var(--text-eee); border-radius: 4px; min-width: 150px;">
+                <label style="font-weight: bold; color:var(--accent-text);">Proveedor de IA:</label>
+                <select id="set-ia-proveedor" style="padding:8px; background: var(--card-bg); border: 1px solid var(--surface-2); color: var(--text-eee); border-radius: 4px; min-width: 150px;">
                     <option value="groq">Groq (Rápido)</option>
                     <option value="openrouter">OpenRouter (Modelos Gratis)</option>
                 </select>
@@ -1182,7 +1254,7 @@
                 
                 <div class="setting-row" style="display:flex; justify-content:space-between; align-items:center; margin-top: 10px;">
                     <label>Modelo Groq:</label>
-                    <select id="set-groq-modelo" style="padding:8px; background: #1a1a1a; border: 1px solid var(--surface-2); color: var(--text-eee); border-radius: 4px; min-width: 200px;">
+                    <select id="set-groq-modelo" style="padding:8px; background: var(--card-bg); border: 1px solid var(--surface-2); color: var(--text-eee); border-radius: 4px; min-width: 200px;">
                     </select>
                 </div>
             </div>
@@ -1197,21 +1269,21 @@
                     <p style="font-size:0.75em; color:var(--text-muted); margin: 5px 0 0 0;">
                         <i class="fa-solid fa-circle-info"></i> 
                         Consigue tu API key gratis en 
-                        <a href="https://openrouter.ai/keys" target="_blank" style="color: #4CAF50; text-decoration: underline;">openrouter.ai/keys</a>.
+                        <a href="https://openrouter.ai/keys" target="_blank" style="color: var(--status-green-text); text-decoration: underline;">openrouter.ai/keys</a>.
                         Acceso a modelos gratuitos como Gemma, Llama 3, y más.
                     </p>
                 </div>
                 
                 <div class="setting-row" style="display:flex; justify-content:space-between; align-items:center; margin-top: 10px;">
                     <label>Modelo OpenRouter:</label>
-                    <select id="set-openrouter-modelo" style="padding:8px; background: #1a1a1a; border: 1px solid var(--surface-2); color: var(--text-eee); border-radius: 4px; min-width: 200px;">
+                    <select id="set-openrouter-modelo" style="padding:8px; background: var(--card-bg); border: 1px solid var(--surface-2); color: var(--text-eee); border-radius: 4px; min-width: 200px;">
                         <option value="">Cargando modelos...</option>
                     </select>
                     <button id="btn-cargar-modelos-openrouter" class="btn-modern btn-reveal" style="padding: 6px 12px; font-size: 0.8em;" title="Recargar lista de modelos">
                         <i class="fa-solid fa-rotate"></i>
                     </button>
                 </div>
-                <p id="openrouter-modelos-info" style="font-size:0.7em; color:var(--text-subtle);; margin-top:5px;"></p>
+                <p id="openrouter-modelos-info" style="font-size:0.7em; color:var(--text-subtle); margin-top:5px;"></p>
             </div>
 
             <p style="font-size:0.7em; color:var(--text-muted); margin-top:15px;">
@@ -1224,37 +1296,37 @@
              TAB: CUENTA
         ══════════════════════════════════════════════ -->
         <div id="tab-cuenta" class="stab-panel hidden">
-            <h5 style="color:var(--accent); border-bottom:1px solid var(--surface-2); margin-bottom:12px;">Inicio de sesión</h5>
+            <h5 style="color:var(--accent-text); border-bottom:1px solid var(--surface-2); margin-bottom:12px;">Inicio de sesión</h5>
             <div id="auth-status" style="margin-bottom: 15px; font-size: 0.85em; color: var(--text-muted);">
                 Estado: Desconectado (Modo Offline)
             </div>
             <div id="auth-login-form">
-                <input type="email" id="login-email" placeholder="Correo electrónico" style="width: 100%; padding: 10px; margin-bottom: 10px; background: #1a1a1a; border: 1px solid var(--surface-2); color: var(--text-eee); border-radius: 4px; outline: none; box-sizing: border-box;">
-                <input type="password" id="login-password" placeholder="Contraseña (mín. 6 caracteres)" style="width: 100%; padding: 10px; margin-bottom: 15px; background: #1a1a1a; border: 1px solid var(--surface-2); color: var(--text-eee); border-radius: 4px; outline: none; box-sizing: border-box;">
+                <input type="email" id="login-email" placeholder="Correo electrónico" style="width: 100%; padding: 10px; margin-bottom: 10px; background: var(--card-bg); border: 1px solid var(--surface-2); color: var(--text-eee); border-radius: 4px; outline: none; box-sizing: border-box;">
+                <input type="password" id="login-password" placeholder="Contraseña (mín. 6 caracteres)" style="width: 100%; padding: 10px; margin-bottom: 15px; background: var(--card-bg); border: 1px solid var(--surface-2); color: var(--text-eee); border-radius: 4px; outline: none; box-sizing: border-box;">
                 <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-                    <button id="btn-login" class="btn-modern btn-reveal" style="flex: 1; padding: 10px; background: rgba(33, 150, 243, 0.1); color: var(--status-blue, #2196F3); border: 1px solid var(--status-blue, #2196F3); border-radius: 4px; font-weight: bold; cursor: pointer;">Acceder</button>
+                    <button id="btn-login" class="btn-modern btn-reveal" style="flex: 1; padding: 10px; background: color-mix(in srgb, var(--status-blue) 10%, transparent); color:var(--status-blue-text); border: 1px solid var(--status-blue, #2196F3); border-radius: 4px; font-weight: bold; cursor: pointer;">Acceder</button>
                     <button id="btn-register" class="btn-modern btn-reveal" style="flex: 1; padding: 10px; background: transparent; color: var(--text-muted); border: 1px solid var(--surface-4); border-radius: 4px; cursor: pointer;">Registrar</button>
                 </div>
-                <button id="btn-login-google" class="btn-modern" style="width: 100%; padding: 10px; background: #fff; color: var(--bg-color); border: none; border-radius: 4px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: opacity 0.2s;" onmouseover="this.style.opacity='0.85'" onmouseout="this.style.opacity='1'">
+                <button id="btn-login-google" class="btn-modern" style="width: 100%; padding: 10px; background: var(--surface-3); color: var(--bg-color); border: none; border-radius: 4px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: opacity 0.2s;" onmouseover="this.style.opacity='0.85'" onmouseout="this.style.opacity='1'">
                     <i class="fa-brands fa-google"></i> Acceder con Google
                 </button>
             </div>
             <div id="auth-logged-in" class="hidden" style="margin-top: 10px;">
-                <button id="btn-abrirmodalamigos" class="btn-modern btn-reveal" style="width: 100%; padding: 10px; margin-bottom: 8px; background: rgba(76,175,80,0.1); color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                <button id="btn-abrirmodalamigos" class="btn-modern btn-reveal" style="width: 100%; padding: 10px; margin-bottom: 8px; background: color-mix(in srgb, var(--status-green) 10%, transparent); color:var(--accent-text); border: 1px solid var(--accent); border-radius: 4px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
                     <i class="fa-solid fa-user-group"></i> Social
                 </button>
-                <button id="btn-cerrarsesion" class="btn-modern btn-reveal" style="width: 100%; padding: 10px; background: rgba(255, 82, 82, 0.1); color: #ff5252; border: 1px solid #ff5252; border-radius: 4px; font-weight: bold; cursor: pointer;">Cerrar sesión</button>
+                <button id="btn-cerrarsesion" class="btn-modern btn-reveal" style="width: 100%; padding: 10px; background: color-mix(in srgb, var(--status-red) 10%, transparent); color: var(--status-red-text); border: 1px solid var(--status-red); border-radius: 4px; font-weight: bold; cursor: pointer;">Cerrar sesión</button>
             </div>
 
-            <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid #2a2a2a;">
-                <h5 style="color: var(--accent); margin-bottom: 10px; font-size: 0.9em;"><i class="fa-solid fa-user-shield"></i> Privacidad</h5>
-                <label style="display:flex; align-items:center; justify-content:space-between; background:#1a1a1a; padding:12px 14px; border-radius:8px; border:1px solid var(--surface-2); cursor:pointer; transition: border 0.3s ease;">
+            <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border);">
+                <h5 style="color:var(--accent-text); margin-bottom: 10px; font-size: 0.9em;"><i class="fa-solid fa-user-shield"></i> Privacidad</h5>
+                <label style="display:flex; align-items:center; justify-content:space-between; background:var(--card-bg); padding:12px 14px; border-radius:8px; border:1px solid var(--surface-2); cursor:pointer; transition: border 0.3s ease;">
                     <div>
                         <div id="privacy-title" style="color:var(--text-eee); font-size:0.95em; font-weight:500; transition: color 0.2s ease, opacity 0.2s ease;">Modo Extrovertido</div>
                         <div id="privacy-desc" style="color:var(--text-muted); font-size:0.8em; margin-top:2px; transition: opacity 0.2s ease;">Tus estadísticas son visibles para todos</div>
                     </div>
                     <div style="display:flex; align-items:center; gap:10px;">
-                        <i id="privacy-icon" class="fa-solid fa-user" style="font-size:1.5em; color:#00b6ca; transition: opacity 0.5s ease, filter 0.15s ease, color 0.6s ease;"></i>
+                        <i id="privacy-icon" class="fa-solid fa-user" style="font-size:1.5em; color:var(--status-blue-text); transition: opacity 0.5s ease, filter 0.15s ease, color 0.6s ease;"></i>
                         <input type="checkbox" id="set-privacy-stats" style="display:none;">
                     </div>
                 </label>
@@ -1266,29 +1338,29 @@
         ══════════════════════════════════════════════ -->
         <div id="tab-datos" class="stab-panel hidden">
 
-            <p style="font-size: 0.85em; color: #aaa; margin-bottom: 10px; line-height: 1.4;">
-                <strong style="color: var(--status-blue, #2196F3);">Sincronización en la nube:</strong> Vinculada a tu cuenta. Permite portabilidad entre dispositivos. Requiere conexión.
+            <p style="font-size: 0.85em; color: var(--text-muted); margin-bottom: 10px; line-height: 1.4;">
+                <strong style="color:var(--status-blue-text);">Sincronización en la nube:</strong> Vinculada a tu cuenta. Permite portabilidad entre dispositivos. Requiere conexión.
             </p>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
-                <button id="btn-sync-nube" class="btn-modern btn-reveal" style="padding: 10px; background: rgba(168, 175, 76, 0.1); color: #acaf4c; border: 1px solid #acaf4c; border-radius: 4px; font-weight: bold; cursor: pointer;">
+                <button id="btn-sync-nube" class="btn-modern btn-reveal" style="padding: 10px; background: color-mix(in srgb, var(--status-yellow) 10%, transparent); color: var(--status-yellow-text); border: 1px solid var(--status-yellow); border-radius: 4px; font-weight: bold; cursor: pointer;">
                     <i class="fa-solid fa-cloud-arrow-up"></i> Subir respaldo
                 </button>
-                <button id="btn-forzarbajada" class="btn-modern btn-reveal" style="padding: 10px; background: rgba(156, 39, 176, 0.1); color: #c058d9; border: 1px solid #c058d9; border-radius: 4px; font-weight: bold; cursor: pointer;">
+                <button id="btn-forzarbajada" class="btn-modern btn-reveal" style="padding: 10px; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-text); border: 1px solid var(--accent); border-radius: 4px; font-weight: bold; cursor: pointer;">
                     <i class="fa-solid fa-cloud-arrow-down"></i> Bajar respaldo
                 </button>
             </div>
 
-            <p style="font-size: 0.85em; color: #aaa; margin-bottom: 10px; line-height: 1.4;">
-                <strong style="color: var(--status-blue, #2196F3);">Respaldo Físico (Local):</strong> Mecanismo estricto offline. Genera un archivo JSON en tu disco duro inmune a cortes de red o servidores caídos.
+            <p style="font-size: 0.85em; color: var(--text-muted); margin-bottom: 10px; line-height: 1.4;">
+                <strong style="color:var(--status-blue-text);">Respaldo Físico (Local):</strong> Mecanismo estricto offline. Genera un archivo JSON en tu disco duro inmune a cortes de red o servidores caídos.
             </p>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
-                <button id="btn-exportarbackup" class="btn-modern btn-reveal" style="padding: 10px; background: transparent; color: #ddd; border: 1px solid var(--text-subtle);; border-radius: 4px; cursor: pointer;">Exportar JSON</button>
-                <button id="btn-document" class="btn-modern btn-reveal" style="padding: 10px; background: transparent; color: #ddd; border: 1px solid var(--text-subtle);; border-radius: 4px; cursor: pointer;">Restaurar copia</button>
+                <button id="btn-exportarbackup" class="btn-modern btn-reveal" style="padding: 10px; background: transparent; color: var(--text-main); border: 1px solid var(--text-subtle); border-radius: 4px; cursor: pointer;">Exportar JSON</button>
+                <button id="btn-document" class="btn-modern btn-reveal" style="padding: 10px; background: transparent; color: var(--text-main); border: 1px solid var(--text-subtle); border-radius: 4px; cursor: pointer;">Restaurar copia</button>
                 <button id="btn-copia-anterior" class="btn-modern btn-reveal" style="grid-column: 1 / -1;">Descargar copia anterior al último reemplazo</button>
             </div>
             <input type="file" id="backup-input-unico" accept=".json" style="display:none;">
             <div style="margin-top:20px; text-align:center;">
-                <button id="btn-borrartodolocal" style="background:var(--surface-2); color:#ff5252; border:1px solid #ff5252; padding:5px 10px; cursor:pointer; font-size:0.8em;">(!!!) Resetear Toda la Base de Datos</button>
+                <button id="btn-borrartodolocal" style="background:var(--surface-2); color:var(--status-red-text); border:1px solid var(--status-red); padding:5px 10px; cursor:pointer; font-size:0.8em;">(!!!) Resetear Toda la Base de Datos</button>
             </div>
             
         </div>
@@ -1297,10 +1369,10 @@
         
         <div id="tab-info" class="stab-panel hidden">
             <div class="info-section" style="margin-bottom: 25px;">
-                <h5 style="color: var(--accent); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+                <h5 style="color:var(--accent-text); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-keyboard"></i> Atajos de Teclado (Power User)
                 </h5>
-                <p style="font-size: 0.9em; color: var(--text-explicacion);; margin-bottom: 10px;">
+                <p style="font-size: 0.9em; color: var(--text-explicacion); margin-bottom: 10px;">
                     Optimiza tu flujo de trabajo y mantén el "estado de foco" utilizando los controles globales:
                 </p>
                 <ul style="list-style: none; padding: 0; font-size: 0.85em; color: var(--text-eee); display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
@@ -1311,104 +1383,112 @@
                     <li><kbd style="background: var(--surface-2); padding: 2px 5px; border-radius: 3px;">L</kbd> Alternar Modo Lectura</li>
                     <li><kbd style="background: var(--surface-2); padding: 2px 5px; border-radius: 3px;">S</kbd> Alternar Modo Secuencial</li>
                     <li><kbd style="background: var(--surface-2); padding: 2px 5px; border-radius: 3px;">Alt + ←/→</kbd> Navegar en Editor</li>
+                    <li><kbd style="background: var(--surface-2); padding: 2px 5px; border-radius: 3px;">Ctrl + S</kbd> Guardar en Editor</li>
                 </ul>
             </div>
 
-            <hr style="border: 0; border-top: 1px solid #2a2a2a; margin: 20px 0;">
+            <hr style="border: 0; border-top: 1px solid var(--border); margin: 20px 0;">
 
             <div class="info-section">
-                <h5 style="color: var(--accent); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+                <h5 style="color:var(--accent-text); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-database"></i> Arquitectura de Persistencia Híbrida
                 </h5>
-                <p style="font-size: 0.85em; color: var(--text-explicacion);; line-height: 1.5;">
+                <p style="font-size: 0.85em; color: var(--text-explicacion); line-height: 1.5;">
                     La aplicación utiliza un modelo <strong>Local-First</strong> diseñado para garantizar la disponibilidad absoluta de tus datos:
                 </p>
-                <div style="background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; margin-top: 10px;">
+                <div style="background: color-mix(in srgb, var(--text-main) 3%, transparent); padding: 12px; border-radius: 8px; margin-top: 10px;">
                     <h5 style="font-size: 0.8em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px;">Capa Local (Alta Velocidad)</h5>
-                    <p style="font-size: 0.85em; color: #ddd; margin-bottom: 10px;">
+                    <p style="font-size: 0.85em; color: var(--text-main); margin-bottom: 10px;">
                         Tus repasos y telemetría se almacenan en tiempo real en <strong>IndexedDB</strong> y <strong>LocalStorage</strong>, permitiendo estudiar sin conexión a internet.
                     </p>
                     
                     <h5 style="font-size: 0.8em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px;">Capa Nube (Respaldo)</h5>
-                    <p style="font-size: 0.85em; color: #ddd;">
+                    <p style="font-size: 0.85em; color: var(--text-main);">
                         Cada 15 minutos se ejecuta un <strong>Auto-Save</strong> que sincroniza tu progreso con <strong>Firebase Firestore</strong>, protegiendo tu historial contra fallos del dispositivo o limpieza de caché.
                     </p>
                 </div>
             </div>
-            <div class="info-section">
-                <h5 style="color: var(--accent); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
-                    <i class="fa-solid fa-tex"></i> Uso de LaTeX
+            <div class="info-section" style="margin-top: 18px;">
+                <h5 style="color:var(--accent-text); margin-bottom: 10px; display: flex; align-items: center; gap: 8px;">
+                    <i class="fa-solid fa-square-root-variable" aria-hidden="true"></i> Uso de LaTeX y macros
                 </h5>
+                <p style="font-size: 0.84em; color: var(--text-explicacion); line-height: 1.5; margin: 0 0 8px;">
+                    Usa <code>$...$</code> en línea y <code>$$...$$</code> en bloque. Macros predefinidas:
+                    <code>\reales</code>, <code>\naturales</code>, <code>\enteros</code>, <code>\complejos</code>, <code>\sii</code>, <code>\si</code>, <code>\bola</code>, <code>\cl</code>, <code>\hess</code>, <code>\jac</code>.
+                </p>
+                <button type="button" id="btn-pwa-install-settings" class="btn-modern btn-neutral btn-pwa-install" hidden style="margin-top: 8px; flex-direction: row; gap: 8px; font-size: 0.85em;">
+                    <i class="fa-solid fa-download" aria-hidden="true"></i> Instalar aplicación (PWA)
+                </button>
             </div>
 
-            <div style="background: --menu-color; padding: 15px; border-radius: 8px; border: 1px solid var(--surface-2); margin-top: 20px;">
-            <h4 style="margin: 0 0 10px 0; color: var(--accent); display: flex; align-items: center; gap: 8px;">
+            <div style="background: var(--menu-color); padding: 15px; border-radius: 8px; border: 1px solid var(--surface-2); margin-top: 20px;">
+            <h4 style="margin: 0 0 10px 0; color:var(--accent-text); display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 1.2em;"><i class="fa-solid fa-hexagon-nodes"></i></span> Motor de Retención: FSRS-6
             </h4>
-            <p style="font-size: 0.85em; color: var(--text-explicacion);; line-height: 1.5; margin-bottom: 12px;">
+            <p style="font-size: 0.85em; color: var(--text-explicacion); line-height: 1.5; margin-bottom: 12px;">
                 "Estudiador Pro" no usa fechas fijas. Utiliza el <strong>Free Spaced Repetition Scheduler (FSRS)</strong>, un modelo matemático que calcula el decaimiento exacto de tus sinapsis en base a 21 parámetros de memoria. En particular este programa utiliza parámetros medios obtenidos por grupos de investigación
                 a lo largo de millones de repasos y miles de usuarios. A la larga, se pueden recopilar los datos para producir parámetros personales y conseguir resultados óptimos.
             </p>
-            <p style="font-size: 0.85em; color: var(--text-explicacion);; line-height: 1.5; margin-bottom: 12px;">
+            <p style="font-size: 0.85em; color: var(--text-explicacion); line-height: 1.5; margin-bottom: 12px;">
                 El propósito de este modelo es predecir el momento exacto en el que deberías volver a repasar un concepto en base a su dificultad, tu historial de recuperación de contenidos, tu estabilidad, entre muchos otros.
             </p>
 
-            <h5 style="margin: 15px 0 5px 0; color: #ddd; font-size: 0.9em;">Las 3 Fases del Aprendizaje:</h5>
-            <ul style="font-size: 0.82em; color: #999; padding-left: 20px; margin-bottom: 15px; line-height: 1.6;">
+            <h5 style="margin: 15px 0 5px 0; color: var(--text-main); font-size: 0.9em;">Las 3 Fases del Aprendizaje:</h5>
+            <ul style="font-size: 0.82em; color: var(--text-muted); padding-left: 20px; margin-bottom: 15px; line-height: 1.6;">
                 <li><strong>Nueva (New):</strong> Primer contacto. El algoritmo aún no conoce tu retención para este concepto.</li>
                 <li><strong>Reaprendizaje (Learning):</strong> Tarjetas falladas. Intervalos muy cortos (minutos/horas) para forzar la reconexión neuronal.</li>
                 <li><strong>Repaso (Review):</strong> Memoria consolidada. Intervalos largos (días/meses) diseñados para interrumpir la curva del olvido justo antes de que el concepto desaparezca.</li>
             </ul>
 
-            <h5 style="margin: 0 0 5px 0; color: #ddd; font-size: 0.9em;">Cómo calificar (Botones):</h5>
-            <div style="display: flex; flex-direction: column; gap: 6px; font-size: 0.82em; color: #aaa;">
+            <h5 style="margin: 0 0 5px 0; color: var(--text-main); font-size: 0.9em;">Cómo calificar (Botones):</h5>
+            <div style="display: flex; flex-direction: column; gap: 6px; font-size: 0.82em; color: var(--text-muted);">
                 <div style="display: flex; align-items: flex-start; gap: 8px;">
-                    <span style="color: #1976d2; padding: 2px 6px; border-radius: 4px; font-weight: bold; width: 60px; text-align: center; flex-shrink: 0;">1. Fácil</span>
+                    <span style="color: var(--status-blue-text); padding: 2px 6px; border-radius: 4px; font-weight: bold; width: 60px; text-align: center; flex-shrink: 0;">1. Fácil</span>
                     <span>Respuesta trivial e instantánea. Multiplica drásticamente el próximo intervalo.</span>
                 </div>
                 <div style="display: flex; align-items: flex-start; gap: 8px;">
-                    <span style="color: #388e3c; padding: 2px 6px; border-radius: 4px; font-weight: bold; width: 60px; text-align: center; flex-shrink: 0;">2. Bien</span>
+                    <span style="color: var(--status-green-text); padding: 2px 6px; border-radius: 4px; font-weight: bold; width: 60px; text-align: center; flex-shrink: 0;">2. Bien</span>
                     <span><strong>(Botón por defecto).</strong> Recordada con fluidez normal. Mantiene el ritmo óptimo de retención.</span>
                 </div>
                 <div style="display: flex; align-items: flex-start; gap: 8px;">
-                    <span style="color: #f57c00; padding: 2px 6px; border-radius: 4px; font-weight: bold; width: 60px; text-align: center; flex-shrink: 0;">3. Difícil</span>
+                    <span style="color: var(--status-yellow-text); padding: 2px 6px; border-radius: 4px; font-weight: bold; width: 60px; text-align: center; flex-shrink: 0;">3. Difícil</span>
                     <span>La recordaste, pero con un esfuerzo mental severo o duda extrema.</span>
                 </div>
 
                 <div style="display: flex; align-items: flex-start; gap: 8px;">
-                    <span style="color: #d32f2f; padding: 2px 6px; border-radius: 4px; font-weight: bold; width: 60px; text-align: center; flex-shrink: 0;">4. Crítica</span>
+                    <span style="color: var(--status-red-text); padding: 2px 6px; border-radius: 4px; font-weight: bold; width: 60px; text-align: center; flex-shrink: 0;">4. Crítica</span>
                     <span>Amnesia total. Fuerza la tarjeta de vuelta a la fase de Reaprendizaje.</span>
                 </div>
                 
             </div>
             </div>
             <div class="info-section" style="margin-top: 20px;">
-                <h5 style="color:var(--accent); margin-bottom:12px; display:flex; align-items:center; gap:8px;">
+                <h5 style="color:var(--accent-text); margin-bottom:12px; display:flex; align-items:center; gap:8px;">
                     <i class="fa-solid fa-chart-bar"></i> Widget de Distribución de Tarjetas
                 </h5>
-                <p style="font-size:0.85em; color:var(--text-explicacion);; line-height:1.5; margin-bottom:10px;">
+                <p style="font-size:0.85em; color:var(--text-explicacion); line-height:1.5; margin-bottom:10px;">
                     El widget muestra en qué fase del aprendizaje se encuentra cada tarjeta según el algoritmo FSRS-6:
                 </p>
                 <div style="display:flex; flex-direction:column; gap:8px; font-size:0.82em;">
                     <div style="display:flex; align-items:center; gap:10px;">
                         <span style="width:12px;height:12px;border-radius:2px;background:var(--border);flex-shrink:0;"></span>
-                        <span><strong style="color:#ccc;">Nuevas</strong> — Nunca repasadas. El algoritmo no tiene datos sobre ellas.</span>
+                        <span><strong style="color:var(--text-main);">Nuevas</strong> — Nunca repasadas. El algoritmo no tiene datos sobre ellas.</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:10px;">
                         <span style="width:12px;height:12px;border-radius:2px;background:var(--status-red);flex-shrink:0;"></span>
-                        <span><strong style="color:#ccc;">Reaprendizaje</strong> — Falladas recientemente. El algoritmo las reprograma con intervalos cortos para reforzar la conexión.</span>
+                        <span><strong style="color:var(--text-main);">Reaprendizaje</strong> — Falladas recientemente. El algoritmo las reprograma con intervalos cortos para reforzar la conexión.</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:10px;">
                         <span style="width:12px;height:12px;border-radius:2px;background:var(--status-yellow);flex-shrink:0;"></span>
-                        <span><strong style="color:#ccc;">Consolidando</strong> — En repaso espaciado pero con estabilidad baja (menos de 7 días). Aún frágiles.</span>
+                        <span><strong style="color:var(--text-main);">Consolidando</strong> — En repaso espaciado pero con estabilidad baja (menos de 7 días). Aún frágiles.</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:10px;">
                         <span style="width:12px;height:12px;border-radius:2px;background:var(--status-green);flex-shrink:0;"></span>
-                        <span><strong style="color:#ccc;">Revisión</strong> — Estabilidad media (7-21 días). Bien asentadas pero con revisión periódica necesaria.</span>
+                        <span><strong style="color:var(--text-main);">Revisión</strong> — Estabilidad media (7-21 días). Bien asentadas pero con revisión periódica necesaria.</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:10px;">
                         <span style="width:12px;height:12px;border-radius:2px;background:var(--status-blue);flex-shrink:0;"></span>
-                        <span><strong style="color:#ccc;">Dominadas</strong> — Estabilidad alta (más de 21 días). El concepto está sólidamente en memoria a largo plazo.</span>
+                        <span><strong style="color:var(--text-main);">Dominadas</strong> — Estabilidad alta (más de 21 días). El concepto está sólidamente en memoria a largo plazo.</span>
                     </div>
                 </div>
             </div>
@@ -1425,8 +1505,8 @@
     </div>
 </div>
 
-<div id="pomodoro-modal" class="hidden" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); display:flex; justify-content:center; align-items:center;">
-    <div class="modal-content" style="max-width:600px; width:95%; border:1px solid #444; background:var(--card-bg);">
+<div id="pomodoro-modal" class="hidden" style="position:fixed; top:0; left:0; width:100%; height:100%; background:color-mix(in srgb, var(--bg-color) 85%, transparent); display:flex; justify-content:center; align-items:center;">
+    <div class="modal-content" style="max-width:600px; width:95%; border:1px solid var(--border-light); background:var(--card-bg);">
         <div class="modal-header">
             <h3>Gestión Pomodoro</h3>
             <button id="btn-cerrarmodalpomodoro" class="btn-modern btn-danger">
@@ -1444,29 +1524,39 @@
             <div id="timer-display" style="font-variant-numeric: tabular-nums; letter-spacing: -2px; font-size:4em; text-align:center;">00:00</div>
 
             <div class="pomo-controls">
-                <button id="btn-pomo-action" class="btn-pomo-big"><i class="fa-solid fa-play"></i><i class="fa-solid fa-play"></i></button>
-                <button id="btn-finishpomodoro-2" class="btn-pomo-skip" title="Saltar fase"><i class="fa-solid fa-forward"></i></button>
+                <button id="btn-pomo-action" class="btn-pomo-big" aria-label="Iniciar o reanudar temporizador" title="Iniciar / Pausar (Espacio)"><svg class="pomo-control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3l15 9-15 9z"/></svg></button>
+                <button id="btn-finishpomodoro-2" class="btn-pomo-skip" title="Saltar fase" aria-label="Saltar fase"><svg class="pomo-control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 4l10 8L2 20zM12 4l10 8-10 8z"/></svg></button>
             </div>
-            
+            <div id="pomo-active-context" class="pomo-context-banner">Destino actual: <strong>General</strong></div>
+            <div class="task-filter-bar">
+                <div class="task-filter-pills" role="group" aria-label="Filtrar tareas">
+                    <button type="button" class="task-filter-pill active" data-task-filter="pending">Pendientes</button>
+                    <button type="button" class="task-filter-pill" data-task-filter="all">Todas</button>
+                    <button type="button" class="task-filter-pill" data-task-filter="done">Hechas</button>
+                </div>
+                <select id="task-filter-project" class="task-filter-project" aria-label="Filtrar por proyecto">
+                    <option value="">Todos los proyectos</option>
+                </select>
+            </div>
             <ul id="task-list" class="task-list" style="max-height:200px; overflow-y:auto;"></ul>
-            <div id="add-task-trigger" class="add-task-btn"><i class="fa-solid fa-star"></i> Nueva tarea</div>
+            <div id="add-task-trigger" class="add-task-btn"><i class="fa-solid fa-plus" aria-hidden="true"></i> Nueva tarea</div>
             <div id="finish-time-display" style="margin-top: 15px;">
-                <div id="pomo-empty-msg" style="display: none; color: var(--text-subtle);; text-align: center; padding: 10px;">
+                <div id="pomo-empty-msg" style="display: none; color: var(--text-subtle); text-align: center; padding: 10px;">
                     Todo al día
                 </div>
 
                 <div id="pomo-status-content" style="display: block;">
-                    <div style="display:flex; justify-content:space-between; border-bottom:1px solid #444; padding-bottom:5px; margin-bottom:5px; font-size:0.9em;">
+                    <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--border-light); padding-bottom:5px; margin-bottom:5px; font-size:0.9em;">
                         <span>Restan: <strong id="pomo-remain-count" style="color:var(--text-eee)">--</strong></span>
                         <span>Tiempo: <strong id="pomo-remain-time" style="color:var(--text-eee)">--</strong></span>
                     </div>
 
-                    <div style="background: linear-gradient(145deg, rgba(76,175,80,0.1) 0%, rgba(76,175,80,0.05) 100%); border-radius: 12px; padding: 10px 15px; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid rgba(76,175,80,0.2);">
-                        <div style="width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: var(--accent); border-radius: 8px;">
-                            <i class="fa-solid fa-plane-arrival" style="font-size: 16px; color: var(--bg-color);"></i>
+                    <div style="background: linear-gradient(145deg, color-mix(in srgb, var(--status-green) 10%, transparent) 0%, color-mix(in srgb, var(--status-green) 5%, transparent) 100%); border-radius: 12px; padding: 10px 15px; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid color-mix(in srgb, var(--status-green) 20%, transparent);">
+                        <div class="pomo-eta-badge-icon">
+                            <i class="fa-solid fa-plane-arrival" style="font-size: 16px;"></i>
                         </div>
                         <span style="color: var(--text-main); font-weight: 500;">
-                            Fin estimado: <strong id="pomo-eta-value" style="color: var(--accent); font-size: 1.1em;">--:--</strong>
+                            Fin estimado: <strong id="pomo-eta-value" style="color:var(--accent-text); font-size: 1.1em;">--:--</strong>
                         </span>
                     </div>
                 </div>
@@ -1474,29 +1564,42 @@
         </div>
             
             <div id="task-form-panel" class="hidden">
-                <input type="text" id="new-task-title" placeholder="¿Qué vamos a hacer?">
-                <div class="est-pomo-container">
-                    <input type="number" id="new-task-est" value="1" class="est-pomo-input">
-                    <button id="btn-adjpomo" class="btn-mini-control">▲</button>
-                    <button id="btn-adjpomo-2" class="btn-mini-control">▼</button>
-                </div>
-                <select id="new-task-project"></select>
-                <div class="form-actions">
-                    <button id="btn-hidetaskform" class="btn-modern btn-neutral">
-                        <div class="btn-content"><i class="fa-solid fa-ban"></i> <span>Cancelar</span></div>
-                    </button>
-                    <button id="btn-savenewtask" class="btn-modern btn-success">
-                        <div class="btn-content"><i class="fa-solid fa-check"></i> <span>Guardar Tarea</span></div>
-                    </button>
-                </div>
+                <form id="task-form">
+                    <input type="text" id="new-task-title" placeholder="¿Qué vamos a hacer?" required>
+                    <div class="est-pomo-container">
+                        <label for="new-task-est" style="margin:0; font-size:0.85em;">Pomos:</label>
+                        <input type="number" id="new-task-est" value="1" min="1" max="50" class="est-pomo-input">
+                        <button type="button" id="btn-adjpomo" class="btn-mini-control">▲</button>
+                        <button type="button" id="btn-adjpomo-2" class="btn-mini-control">▼</button>
+                    </div>
+                    <div class="task-form-grid">
+                        <div>
+                            <label for="new-task-project">Proyecto (opcional)</label>
+                            <select id="new-task-project"></select>
+                        </div>
+                        <div>
+                            <label for="new-task-subject">Asignatura (opcional)</label>
+                            <select id="new-task-subject">
+                                <option value="">Automática / Actual</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" id="btn-hidetaskform" class="btn-modern btn-neutral">
+                            <div class="btn-content"><i class="fa-solid fa-ban"></i> <span>Cancelar</span></div>
+                        </button>
+                        <button type="submit" id="btn-savenewtask" class="btn-modern btn-success">
+                            <div class="btn-content"><i class="fa-solid fa-check"></i> <span>Guardar Tarea</span></div>
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
-    </div>
 </div>
 <!-- ----------------------------------------
      MODAL: MODO EXAMEN  (v1.16)
      ---------------------------------------- -->
-<div id="examen-modal" style="display:none; position:fixed; inset:0; z-index:10000; background:rgba(0,0,0,0.88); backdrop-filter:blur(6px); align-items:flex-start; justify-content:center; overflow-y:auto; padding:20px 10px;">
+<div id="examen-modal" style="display:none; position:fixed; inset:0; z-index:10000; background:color-mix(in srgb, var(--bg-color) 88%, transparent); backdrop-filter:blur(6px); align-items:flex-start; justify-content:center; overflow-y:auto; padding:20px 10px;">
     <!-- PANTALLA: Configuración de examen — interfaz vinculada a EXAM -->
     <div id="examen-config" class="exam-setup-panel">
         <header class="exam-setup-header">
@@ -1516,11 +1619,11 @@
                     <label>Asignatura<select id="ex-asig" class="form-input"></select></label>
                     <label>Número de tarjetas<input id="ex-num" class="form-input" type="number" value="10" min="1" max="100"></label>
                 </div>
-                <fieldset class="exam-setup-group"><legend>Tipos de contenido</legend><div id="ex-tipos-grid" class="exam-quiz-type-grid"></div></fieldset>
+                <fieldset id="ex-tipos-group" class="exam-setup-group"><legend>Tipos de contenido</legend><div id="ex-tipos-grid" class="exam-quiz-type-grid"></div></fieldset>
                 <fieldset class="exam-setup-group"><legend>Contenido incluido</legend><div id="ex-contenido" class="exam-setup-content"></div><small>Si no eliges temas o apartados, se incluyen todos.</small></fieldset>
                 <fieldset class="exam-graph-incompatible exam-setup-group" id="ex-tramo"><legend>Tramo de tarjetas</legend><div class="exam-setup-fields"><label>Desde<select id="ex-desde" class="form-input"></select></label><label>Hasta (incluido)<select id="ex-hasta" class="form-input"></select></label></div></fieldset>
                 <label class="exam-graph-incompatible exam-setup-switch"><input type="checkbox" id="ex-repaso"> Solo conceptos difíciles o con fallos</label>
-                <p class="exam-graph-incompatible" id="ex-disponibles" class="exam-setup-available" role="status"></p>
+                <p class="exam-graph-incompatible exam-setup-available" id="ex-disponibles" role="status"></p>
             </section>
             <section aria-labelledby="ex-mode-title">
                 <section class="exam-setup-description" aria-live="polite">
@@ -1537,40 +1640,40 @@
         </div>
         <footer class="exam-setup-footer">
             <button type="button" class="btn-modern btn-reveal" onclick="EXAM.iniciarDemo()">Probar modo</button>
-            <button type="button" id="btn-iniciarexamen" class="btn-modern btn-success">Comenzar examen</button>
+            <button type="button" id="btn-iniciarexamen" class="btn-modern btn-success exam-cta-primary">Comenzar examen</button>
         </footer>
     </div>
 
     <!--  PANTALLA: Tarjeta Flash (modo repaso)  -->
     <div id="examen-flash" style="display:none;
-        background:#1e1e1e; border:1px solid #444; border-radius:14px;
+        background:var(--card-bg); border:1px solid var(--border-light); border-radius:14px;
         padding:26px 30px; max-width:650px; width:100%; margin:auto;
         animation: popIn 0.25s ease;">
 
-        <nav id="ex-f-nav" class="exam-question-nav" aria-label="Tarjetas del examen Flash"></nav>
-        <div class="exam-setup-flash-actions"><button type="button" id="ex-f-anterior" class="btn-modern btn-neutral" onclick="EXAM.flashAnterior()">Anterior</button><button type="button" id="ex-f-saltar" class="btn-modern btn-reveal" onclick="EXAM.flashSaltar()">Siguiente</button></div>
         <!-- Progreso + timer -->
-        <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px;">
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
             <div style="flex-grow:1; height:5px; background:var(--surface-2); border-radius:3px; overflow:hidden;">
-                <div id="ex-f-bar" style="height:100%; background:#4CAF50; width:0%; transition:width 0.3s;"></div>
+                <div id="ex-f-bar" style="height:100%; background:var(--status-green); width:0%; transition:width 0.3s;"></div>
             </div>
             <span id="ex-f-label" style="font-size:0.78em; color:var(--text-muted); white-space:nowrap;">0/0</span>
-            <span id="ex-f-timer" style="display:none; font-size:0.9em; font-weight:bold; color:#FF9800; background:#1a1100; border-radius:5px; padding:2px 8px;">--</span>
+            <span id="ex-f-timer" style="display:none; font-size:0.9em; font-weight:bold; color:var(--status-yellow-text); background:color-mix(in srgb, var(--status-yellow) 12%, var(--card-bg)); border-radius:5px; padding:2px 8px;">--</span>
             <button id="btn-cerrarexamen-3" style="background:none;border:none;color:var(--surface-4);cursor:pointer;font-size:1.1em; flex-shrink:0;">✕</button>
         </div>
+        <nav id="ex-f-nav" class="exam-question-nav" aria-label="Tarjetas del examen Flash"></nav>
+        <div class="exam-setup-flash-actions"><button type="button" id="ex-f-anterior" class="btn-modern btn-neutral">Anterior</button><button type="button" id="ex-f-saltar" class="btn-modern btn-reveal">Siguiente</button></div>
 
         <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px;">
-            <span id="ex-f-tipo" style="font-size:0.7em; font-weight:bold; padding:2px 10px; border-radius:12px; background:#4CAF5022; color:#4CAF50; border:1px solid #4CAF50;">Tipo</span>
+            <span id="ex-f-tipo" style="font-size:0.7em; font-weight:bold; padding:2px 10px; border-radius:12px; background:color-mix(in srgb, var(--status-green) 13.33%, transparent); color:var(--status-green-text); border:1px solid var(--status-green);">Tipo</span>
             <span id="ex-f-tema" style="font-size:0.75em; color:var(--surface-4);">Tema</span>
         </div>
 
         <div id="ex-f-titulo" style="font-size:1.25em; font-weight:bold; color:var(--text-eee); line-height:1.4; margin-bottom:18px;"></div>
 
-        <div id="ex-f-contenido" style="display:none; border-top:1px solid #2a2a2a; padding-top:14px; color:#ccc; line-height:1.7; font-size:0.95em; margin-bottom:14px;"></div>
+        <div id="ex-f-contenido" style="display:none; border-top:1px solid var(--border); padding-top:14px; color:var(--text-main); line-height:1.7; font-size:0.95em; margin-bottom:14px;"></div>
 
         <button id="ex-f-btn-revelar" style="
-            width:100%; padding:10px; background:#2a2a2a; border:1px solid #444;
-            color:#ccc; border-radius:8px; cursor:pointer;">
+            width:100%; padding:10px; background:var(--surface-1); border:1px solid var(--border-light);
+            color:var(--text-main); border-radius:8px; cursor:pointer;">
             Revelar [Enter]
         </button>
 
@@ -1578,25 +1681,25 @@
         <div id="ex-f-valoracion" style="display:none; flex-direction:column; gap:8px; margin-top:10px;">
             <div style="font-size:0.75em; color:var(--text-muted); text-align:center; margin-bottom:2px;">¿Cómo ha ido? [1-4]</div>
             <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:8px;">
-                <button id="btn-examenflashpuntuar" style="padding:10px 4px; background:rgba(33,150,243,0.15); border:1px solid #2196F3; color:#2196F3; border-radius:8px; cursor:pointer; font-size:0.85em; font-weight:bold;">1<br><span style="font-weight:normal; font-size:0.8em;">Fácil</span></button>
-                <button id="btn-examenflashpuntuar-2" style="padding:10px 4px; background:rgba(76,175,80,0.15); border:1px solid #4CAF50; color:#4CAF50; border-radius:8px; cursor:pointer; font-size:0.85em; font-weight:bold;">2<br><span style="font-weight:normal; font-size:0.8em;">Bien</span></button>
-                <button id="btn-examenflashpuntuar-3" style="padding:10px 4px; background:rgba(255,152,0,0.15); border:1px solid #FF9800; color:#FF9800; border-radius:8px; cursor:pointer; font-size:0.85em; font-weight:bold;">3<br><span style="font-weight:normal; font-size:0.8em;">Difícil</span></button>
-                <button id="btn-examenflashpuntuar-4" style="padding:10px 4px; background:rgba(244,67,54,0.15); border:1px solid #f44336; color:#f44336; border-radius:8px; cursor:pointer; font-size:0.85em; font-weight:bold;">4<br><span style="font-weight:normal; font-size:0.8em;">Mal</span></button>
+                <button id="btn-examenflashpuntuar" style="padding:10px 4px; background:color-mix(in srgb, var(--status-blue) 15%, transparent); border:1px solid var(--status-blue); color:var(--status-blue-text); border-radius:8px; cursor:pointer; font-size:0.85em; font-weight:bold;">1<br><span style="font-weight:normal; font-size:0.8em;">Fácil</span></button>
+                <button id="btn-examenflashpuntuar-2" style="padding:10px 4px; background:color-mix(in srgb, var(--status-green) 15%, transparent); border:1px solid var(--status-green); color:var(--status-green-text); border-radius:8px; cursor:pointer; font-size:0.85em; font-weight:bold;">2<br><span style="font-weight:normal; font-size:0.8em;">Bien</span></button>
+                <button id="btn-examenflashpuntuar-3" style="padding:10px 4px; background:color-mix(in srgb, var(--status-yellow) 15%, transparent); border:1px solid var(--status-yellow); color:var(--status-yellow-text); border-radius:8px; cursor:pointer; font-size:0.85em; font-weight:bold;">3<br><span style="font-weight:normal; font-size:0.8em;">Difícil</span></button>
+                <button id="btn-examenflashpuntuar-4" style="padding:10px 4px; background:color-mix(in srgb, var(--status-red) 15%, transparent); border:1px solid var(--status-red); color:var(--status-red-text); border-radius:8px; cursor:pointer; font-size:0.85em; font-weight:bold;">4<br><span style="font-weight:normal; font-size:0.8em;">Mal</span></button>
             </div>
         </div>
     </div>
 
     <!--  PANTALLA: Examen real  -->
     <div id="examen-real" style="display:none;
-        background:#1e1e1e; border:1px solid #444; border-radius:14px;
+        background:var(--card-bg); border:1px solid var(--border-light); border-radius:14px;
         padding:24px 28px; max-width:700px; width:100%; margin:auto;
         animation: popIn 0.25s ease;">
 
         <!-- Cabecera: timer global + progreso -->
         <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px;">
-            <span id="ex-r-timer" style="font-size:1.1em; font-weight:bold; color:#FF9800; background:#1a1100; border-radius:6px; padding:3px 12px; min-width:60px; text-align:center; display:none;">--:--</span>
+            <span id="ex-r-timer" style="font-size:1.1em; font-weight:bold; color:var(--status-yellow-text); background:color-mix(in srgb, var(--status-yellow) 12%, var(--card-bg)); border-radius:6px; padding:3px 12px; min-width:60px; text-align:center; display:none;">--:--</span>
             <div style="flex-grow:1; height:5px; background:var(--surface-2); border-radius:3px; overflow:hidden;">
-                <div id="ex-r-bar" style="height:100%; background:#2196F3; width:0%; transition:width 0.3s;"></div>
+                <div id="ex-r-bar" style="height:100%; background:var(--status-blue); width:0%; transition:width 0.3s;"></div>
             </div>
             <span id="ex-r-label" style="font-size:0.78em; color:var(--text-muted); white-space:nowrap;">P 1/0</span>
             <button id="btn-cerrarexamen-4" style="background:none;border:none;color:var(--surface-4);cursor:pointer;font-size:1.1em; flex-shrink:0;">✕</button>
@@ -1607,27 +1710,26 @@
 
         <!-- Pregunta actual -->
         <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px;">
-            <span id="ex-r-tipo" style="font-size:0.7em; font-weight:bold; padding:2px 10px; border-radius:12px; background:#2196F322; color:#2196F3; border:1px solid #2196F3;">Tipo</span>
+            <span id="ex-r-tipo" style="font-size:0.7em; font-weight:bold; padding:2px 10px; border-radius:12px; background:color-mix(in srgb, var(--status-blue) 13.33%, transparent); color:var(--status-blue-text); border:1px solid var(--status-blue);">Tipo</span>
             <span id="ex-r-tema" style="font-size:0.75em; color:var(--surface-4);">Tema</span>
         </div>
         <div id="ex-r-titulo" style="font-size:1.2em; font-weight:bold; color:var(--text-eee); line-height:1.4; margin-bottom:16px;"></div>
 
         <textarea id="ex-r-respuesta" placeholder="Escribe tu respuesta aquí... (puedes usar LaTeX: $...$)" style="
             width:100%; min-height:120px; padding:12px;
-            background:#151515; color:#ccc; border:1px solid #3a3a3a;
+            background:var(--card-bg); color:var(--text-main); border:1px solid var(--border);
             border-radius:8px; font-family:monospace; font-size:0.9em;
             resize:vertical; box-sizing:border-box;
             transition: border-color 0.2s;" 
 ></textarea>
 
         <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
-            <button id="btn-examenrealanterior" style="padding:8px 16px; background:#2a2a2a; border:1px solid #444; color:var(--text-muted); border-radius:6px; cursor:pointer;">&#x2190;  Anterior</button>
-            <button id="btn-examenrealsiguiente" style="padding:8px 16px; background:#2a2a2a; border:1px solid #444; color:var(--text-muted); border-radius:6px; cursor:pointer;">Siguiente &#x2192;</button>
+            <button id="btn-examenrealanterior" style="padding:8px 16px; background:var(--surface-1); border:1px solid var(--border-light); color:var(--text-muted); border-radius:6px; cursor:pointer;">&#x2190;  Anterior</button>
+            <button id="btn-examenrealsiguiente" style="padding:8px 16px; background:var(--surface-1); border:1px solid var(--border-light); color:var(--text-muted); border-radius:6px; cursor:pointer;">Siguiente &#x2192;</button>
             <div style="flex-grow:1;"></div>
-            <button id="btn-examenrealentregar" style="
+            <button id="btn-examenrealentregar" class="exam-cta-blue" style="
                 padding:8px 22px;
-                background:linear-gradient(135deg,#2196F3,#1565c0);
-                border:none; border-radius:6px; color:white;
+                border:none; border-radius:6px;
                 font-weight:bold; cursor:pointer;">
                 Entregar examen
             </button>
@@ -1636,7 +1738,7 @@
 
     <!--  PANTALLA: Corrección del examen real  -->
     <div id="examen-correccion" style="display:none;
-        background:#1e1e1e; border:1px solid #444; border-radius:14px;
+        background:var(--card-bg); border:1px solid var(--border-light); border-radius:14px;
         padding:24px 28px; max-width:700px; width:100%; margin:auto;">
 
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
@@ -1645,14 +1747,13 @@
         </div>
         <p style="font-size:0.8em; color:var(--text-muted); margin:0 0 16px 0;">
             Compara tu respuesta con la solución y puntúate 1-4. La nota final pondera:
-            <strong style="color:#2196F3">1=100%</strong>, <strong style="color:#4CAF50">2=75%</strong>,
-            <strong style="color:#FF9800">3=40%</strong>, <strong style="color:#f44336">4=0%</strong>.
+            <strong style="color:var(--status-blue-text)">1=100%</strong>, <strong style="color:var(--status-green-text)">2=75%</strong>,
+            <strong style="color:var(--status-yellow-text)">3=40%</strong>, <strong style="color:var(--status-red-text)">4=0%</strong>.
         </p>
         <div id="ex-c-lista" style="display:flex; flex-direction:column; gap:14px; max-height:60vh; overflow-y:auto;"></div>
-        <button id="ex-c-btn-nota" style="
+        <button id="ex-c-btn-nota" class="exam-cta-green" style="
             margin-top:16px; width:100%; padding:12px;
-            background:linear-gradient(135deg,#4CAF50,#2e7d32);
-            border:none; border-radius:8px; color:white;
+            border:none; border-radius:8px;
             font-size:1em; font-weight:bold; cursor:pointer;">
             Ver nota final →
         </button>
@@ -1660,7 +1761,7 @@
 
     <!-- -------- PANTALLA: Resultados------      -->
     <div id="examen-resultados" style="display:none;
-        background:#1e1e1e; border:1px solid #444; border-radius:14px;
+        background:var(--card-bg); border:1px solid var(--border-light); border-radius:14px;
         padding:28px 32px; max-width:500px; width:100%; margin:auto; text-align:center;">
 
         <div style="font-size:2.5em; margin-bottom:8px;" id="ex-res-emoji"><i class="fa-solid fa-flag-checkered"></i></div>
@@ -1668,16 +1769,16 @@
         <p style="color:var(--text-muted); font-size:0.85em; margin-bottom:20px;" id="ex-res-asig"></p>
 
         <div style="display:flex; justify-content:center; gap:20px; margin-bottom:16px;">
-            <div><div id="ex-res-nota" style="font-size:3em; font-weight:bold; color:#2196F3;">-</div><div style="font-size:0.65em; color:var(--text-muted); text-transform:uppercase;">Nota</div></div>
-            <div><div id="ex-res-ok" style="font-size:3em; font-weight:bold; color:#4CAF50;">0</div><div style="font-size:0.65em; color:var(--text-muted); text-transform:uppercase;">Bien</div></div>
-            <div><div id="ex-res-fail" style="font-size:3em; font-weight:bold; color:#f44336;">0</div><div style="font-size:0.65em; color:var(--text-muted); text-transform:uppercase;">A repasar</div></div>
+            <div><div id="ex-res-nota" style="font-size:3em; font-weight:bold; color:var(--status-blue-text);">-</div><div style="font-size:0.65em; color:var(--text-muted); text-transform:uppercase;">Nota</div></div>
+            <div><div id="ex-res-ok" style="font-size:3em; font-weight:bold; color:var(--status-green-text);">0</div><div style="font-size:0.65em; color:var(--text-muted); text-transform:uppercase;">Bien</div></div>
+            <div><div id="ex-res-fail" style="font-size:3em; font-weight:bold; color:var(--status-red-text);">0</div><div style="font-size:0.65em; color:var(--text-muted); text-transform:uppercase;">A repasar</div></div>
         </div>
 
-        <div id="ex-res-lista" style="text-align:left; font-size:0.8em; max-height:220px; overflow-y:auto; border-top:1px solid #2a2a2a; padding-top:12px; margin-bottom:16px;"></div>
+        <div id="ex-res-lista" style="text-align:left; font-size:0.8em; max-height:220px; overflow-y:auto; border-top:1px solid var(--border); padding-top:12px; margin-bottom:16px;"></div>
 
         <div style="display:flex; gap:10px;">
-            <button id="btn-repetirexamen" style="flex:1; padding:10px; background:#2a2a2a; border:1px solid #444; color:#ccc; border-radius:8px; cursor:pointer;"><i class="fa-solid fa-rotate-left"></i> Repetir</button>
-            <button id="btn-cerrarexamen-6" style="flex:1; padding:10px; background:linear-gradient(135deg,#4CAF50,#2e7d32); border:none; border-radius:8px; color:white; font-weight:bold; cursor:pointer;">Cerrar</button>
+            <button id="btn-repetirexamen" style="flex:1; padding:10px; background:var(--surface-1); border:1px solid var(--border-light); color:var(--text-main); border-radius:8px; cursor:pointer;"><i class="fa-solid fa-rotate-left"></i> Repetir</button>
+            <button id="btn-cerrarexamen-6" class="exam-cta-green" style="flex:1; padding:10px; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">Cerrar</button>
         </div>
     </div>
     <section id="graph-exam-screen" class="exam-quiz-panel" style="display:none"></section>
@@ -1691,14 +1792,14 @@
     
     
 
-    <div id="pizarra-tools" class="hidden" style="background: #1a1a1a; padding: 12px 10px; border-radius: 10px; border: 1px solid #444; display: flex; flex-direction: column; gap: 10px; align-items: center; min-width: 52px;">
+    <div id="pizarra-tools" class="hidden" style="background: var(--card-bg); padding: 12px 10px; border-radius: 10px; border: 1px solid var(--border-light); display: flex; flex-direction: column; gap: 10px; align-items: center; min-width: 52px;">
         
         <!-- MODOS -->
         <div style="display:flex; flex-direction:column; gap:4px; width:100%;">
-            <button id="pz-btn-lapiz" title="Lápiz" style="background:var(--surface-2); color:white; border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:1em; transition:0.2s;">✏️</button>
-            <button id="pz-btn-resaltador" title="Resaltador" style="background:var(--surface-2); color:white; border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:1em; transition:0.2s;">🖊️</button>
-            <button id="pz-btn-linea" title="Línea recta" style="background:var(--surface-2); color:white; border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:1em; transition:0.2s;">📏</button>
-            <button id="pz-btn-borrador" title="Borrador" style="background:var(--surface-2); color:white; border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:1em; transition:0.2s;"><i class="fa-solid fa-eraser"></i></button>
+            <button id="pz-btn-lapiz" title="Lápiz" aria-label="Lápiz" style="background:var(--surface-2); color:var(--text-main); border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:1em; transition:0.2s;"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+            <button id="pz-btn-resaltador" title="Resaltador" aria-label="Resaltador" style="background:var(--surface-2); color:var(--text-main); border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:1em; transition:0.2s;"><i class="fa-solid fa-highlighter" aria-hidden="true"></i></button>
+            <button id="pz-btn-linea" title="Línea recta" aria-label="Línea recta" style="background:var(--surface-2); color:var(--text-main); border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:1em; transition:0.2s;"><i class="fa-solid fa-ruler" aria-hidden="true"></i></button>
+            <button id="pz-btn-borrador" title="Borrador" aria-label="Borrador" style="background:var(--surface-2); color:var(--text-main); border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:1em; transition:0.2s;"><i class="fa-solid fa-eraser" aria-hidden="true"></i></button>
         </div>
 
         <!-- SEPARADOR -->
@@ -1706,11 +1807,11 @@
 
         <!-- PALETA RÁPIDA -->
         <div style="display:flex; flex-direction:column; gap:4px;">
-            <div id="pz-color-amarillo" title="Amarillo" style="width:28px;height:28px;border-radius:50%;background:#ffff00;cursor:pointer;border:2px solid var(--text-subtle);;"></div>
-            <div id="pz-color-blanco" title="Blanco"   style="width:28px;height:28px;border-radius:50%;background:#ffffff;cursor:pointer;border:2px solid var(--surface-4);"></div>
-            <div id="pz-color-cyan" title="Cian"     style="width:28px;height:28px;border-radius:50%;background:#00e5ff;cursor:pointer;border:2px solid var(--surface-4);"></div>
-            <div id="pz-color-salmon" title="Rojo"     style="width:28px;height:28px;border-radius:50%;background:#ff6b6b;cursor:pointer;border:2px solid var(--surface-4);"></div>
-            <div id="pz-color-verde" title="Verde"    style="width:28px;height:28px;border-radius:50%;background:#69ff47;cursor:pointer;border:2px solid var(--surface-4);"></div>
+            <div id="pz-color-amarillo" class="pz-swatch pz-swatch-active" title="Amarillo" style="width:28px;height:28px;border-radius:50%;background:var(--ink-amarillo);cursor:pointer;border:2px solid var(--text-subtle);"></div>
+            <div id="pz-color-blanco" class="pz-swatch" title="Blanco"   style="width:28px;height:28px;border-radius:50%;background:var(--ink-blanco);cursor:pointer;border:2px solid var(--surface-4);"></div>
+            <div id="pz-color-cyan" class="pz-swatch" title="Cian"     style="width:28px;height:28px;border-radius:50%;background:var(--ink-cyan);cursor:pointer;border:2px solid var(--surface-4);"></div>
+            <div id="pz-color-salmon" class="pz-swatch" title="Rojo"     style="width:28px;height:28px;border-radius:50%;background:var(--ink-salmon);cursor:pointer;border:2px solid var(--surface-4);"></div>
+            <div id="pz-color-verde" class="pz-swatch" title="Verde"    style="width:28px;height:28px;border-radius:50%;background:var(--ink-verde);cursor:pointer;border:2px solid var(--surface-4);"></div>
             <input type="color" id="pizarra-color" value="#ffff00" title="Color personalizado" style="width:28px;height:28px;padding:1px;border:2px solid var(--surface-4);border-radius:50%;cursor:pointer;background:var(--surface-2);">
         </div>
 
@@ -1724,14 +1825,20 @@
         <div style="width:100%; height:1px; background:var(--surface-2);"></div>
 
         <!-- ACCIONES -->
-        <button id="btn-undopizarra" title="Deshacer (Ctrl+Z)" style="background:var(--surface-2); color:#aaa; border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:0.9em; width:100%;">&hookleftarrow;</button>
-        <button id="btn-limpiarpizarra" title="Borrar todo" style="background:#5a1a1a; color:#ff6b6b; border:1px solid #7a2a2a; padding:6px; border-radius:6px; cursor:pointer; font-size:0.9em; width:100%;"><i class="fa-regular fa-trash-can"></i></button>
+        <button id="btn-undopizarra" title="Deshacer (Ctrl+Z)" style="background:var(--surface-2); color:var(--text-muted); border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:0.9em; width:100%;">&hookleftarrow;</button>
+        <button id="btn-limpiarpizarra" title="Borrar todo" style="background:var(--status-red); color:var(--status-red-text); border:1px solid var(--status-red); padding:6px; border-radius:6px; cursor:pointer; font-size:0.9em; width:100%;"><i class="fa-regular fa-trash-can"></i></button>
         <button id="btn-togglepizarra-2" title="Cerrar" style="background:var(--surface-2); color:var(--text-muted); border:1px solid var(--surface-4); padding:6px; border-radius:6px; cursor:pointer; font-size:0.9em; width:100%;">&times;</button>
     </div>
 </div>
+<div id="floating-pomo-pill" class="hidden" role="status" aria-label="Temporizador Pomodoro activo">
+    <span id="floating-pomo-mode" style="color:var(--pomo-work);">WORK</span>
+    <span id="floating-pomo-time" class="pill-time">00:00</span>
+    <button type="button" id="floating-pomo-toggle" title="Pausar / Reanudar" aria-label="Pausar o reanudar temporizador"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+    <button type="button" id="floating-pomo-open" title="Abrir Pomodoro" aria-label="Abrir modal Pomodoro"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
+</div>
 <div id="mobile-nav-bar">
     <button id="btn-togglemobilemenu" class="mobile-nav-btn">
-        ☰<span>Menú</span>
+        <i class="fa-solid fa-bars" aria-hidden="true"></i><span>Menú</span>
     </button>
     <button id="btn-cerrarpanelesmoviles" class="mobile-nav-btn active">
         <i class="fa-brands fa-fort-awesome"></i><span>Principal</span>
@@ -1752,6 +1859,7 @@
             <select id="selector-modelo-ia" class="omni-model-select">
                 <option value="" disabled selected>Cargando modelos...</option>
             </select>
+            <button type="button" id="btn-chat-clear" class="btn-close-chat" title="Limpiar conversación" aria-label="Limpiar conversación"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
             <button type="button" id="btn-chat-expand" class="btn-close-chat" title="Ampliar chat" aria-label="Ampliar chat" aria-pressed="false"><i class="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i></button>
             <button type="button" id="btn-chat-reset" class="btn-close-chat" title="Restablecer tamaño y posición" aria-label="Restablecer tamaño y posición"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
             <button id="btn-togglechat" class="btn-close-chat" title="Cerrar chat" aria-label="Cerrar chat">&times;</button>
@@ -1785,10 +1893,10 @@
 </div>
 
 <!-- MODAL AMIGOS -->
-<div id="modal-amigos" class="hidden" style="position:fixed; inset:0; background:rgba(0,0,0,0.85); display:flex; justify-content:center; align-items:center;">
-    <div style="background:var(--card-bg); border:1px solid #444; border-radius:8px; padding:25px; width:95%; max-width:500px; max-height:82vh; overflow-y:auto; box-sizing:border-box;">
+<div id="modal-amigos" class="hidden" style="position:fixed; inset:0; background:color-mix(in srgb, var(--bg-color) 85%, transparent); display:flex; justify-content:center; align-items:center;">
+    <div style="background:var(--card-bg); border:1px solid var(--border-light); border-radius:8px; padding:25px; width:95%; max-width:500px; max-height:82vh; overflow-y:auto; box-sizing:border-box;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid var(--surface-2); padding-bottom:15px;">
-            <h3 style="margin:0; color:var(--accent); font-size:1.1em;">Social</h3>
+            <h3 style="margin:0; color:var(--accent-text); font-size:1.1em;">Social</h3>
             <button id="btn-cerrarmodalamigos" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:1.3em; line-height:1;">✕</button>
         </div>
         <div id="amigos-contenido">
@@ -1798,15 +1906,15 @@
 </div>
 <!-- (funciones sociales integradas en script principal) -->
 <!-- MODAL FILTROS -->
-<div id="modal-filtros" class="hidden" style="position:fixed; inset:0; background:rgba(0,0,0,0.75); display:flex; justify-content:center; align-items:center; padding:16px; box-sizing:border-box;">
-    <div style="background:var(--card-bg); border:1px solid #444; border-radius:10px; width:95%; max-width:400px; max-height:88vh; display:flex; flex-direction:column; overflow:hidden;">
+<div id="modal-filtros" class="hidden" style="position:fixed; inset:0; background:color-mix(in srgb, var(--bg-color) 75%, transparent); display:flex; justify-content:center; align-items:center; padding:16px; box-sizing:border-box;">
+    <div style="background:var(--card-bg); border:1px solid var(--border-light); border-radius:10px; width:95%; max-width:400px; max-height:88vh; display:flex; flex-direction:column; overflow:hidden;">
 
         <!-- Header fijo -->
         <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--surface-2); flex-shrink:0;">
             <h3 style="margin:0; font-size:0.9em; color:var(--text-main);">
-                <i class="fa-solid fa-filter" style="color:var(--accent); margin-right:6px;"></i>Filtros de estudio
+                <i class="fa-solid fa-filter" style="color:var(--accent-text); margin-right:6px;"></i>Filtros de estudio
             </h3>
-            <button id="btn-cerrarmodalfiltros" style="background:rgba(255,82,82,0.15); border:1px solid rgba(255,82,82,0.5); color:#ff5252; border-radius:6px; width:28px; height:28px; cursor:pointer; font-size:1em; display:flex; align-items:center; justify-content:center; flex-shrink:0; line-height:1;">✕</button>
+            <button id="btn-cerrarmodalfiltros" style="background:color-mix(in srgb, var(--status-red) 15%, transparent); border:1px solid color-mix(in srgb, var(--status-red) 50%, transparent); color:var(--status-red-text); border-radius:6px; width:28px; height:28px; cursor:pointer; font-size:1em; display:flex; align-items:center; justify-content:center; flex-shrink:0; line-height:1;">✕</button>
         </div>
 
         <!-- Cuerpo scrolleable -->
@@ -1816,62 +1924,62 @@
 
             <!-- checkbox oculto, fila clicable, icono como indicador -->
             <input type="checkbox" id="check-filtro-hoy" style="display:none;">
-            <div id="btn-document-2" style="display:flex; align-items:center; gap:10px; cursor:pointer; padding:7px 10px; border-radius:6px; background:#1a1a1a; border:1px solid #2a2a2a; user-select:none;">
+            <div id="btn-document-2" style="display:flex; align-items:center; gap:10px; cursor:pointer; padding:7px 10px; border-radius:6px; background:var(--card-bg); border:1px solid var(--border); user-select:none;">
                 <i id="icon-hoy" class="fa-solid fa-globe" style="color:var(--surface-4); font-size:1em; transition:color 0.2s; width:16px; text-align:center;"></i>
-                <span style="font-size:0.82em; color:#ccc;">Pendientes hoy</span>
+                <span style="font-size:0.82em; color:var(--text-main);">Pendientes hoy</span>
             </div>
 
             <input type="checkbox" id="check-filtro-nuevas" style="display:none;">
-            <div id="btn-document-3" style="display:flex; align-items:center; gap:10px; cursor:pointer; padding:7px 10px; border-radius:6px; background:#1a1a1a; border:1px solid #2a2a2a; user-select:none;">
+            <div id="btn-document-3" style="display:flex; align-items:center; gap:10px; cursor:pointer; padding:7px 10px; border-radius:6px; background:var(--card-bg); border:1px solid var(--border); user-select:none;">
                 <i id="icon-nuevas" class="fa-solid fa-user-astronaut" style="color:var(--surface-4); font-size:1em; transition:color 0.2s; width:16px; text-align:center;"></i>
-                <span style="font-size:0.82em; color:#ccc;">Nunca repasadas</span>
+                <span style="font-size:0.82em; color:var(--text-main);">Nunca repasadas</span>
             </div>
 
-            <div style="padding:7px 10px; border-radius:6px; background:#1a1a1a; border:1px solid #2a2a2a;">
+            <div style="padding:7px 10px; border-radius:6px; background:var(--card-bg); border:1px solid var(--border);">
                 <input type="checkbox" id="check-filtro-tema" style="display:none;">
                 <div id="btn-document-4" style="display:flex; align-items:center; gap:10px; cursor:pointer; margin-bottom:5px; user-select:none;">
                     <i id="icon-tema" class="fa-solid fa-shuttle-space" style="color:var(--surface-4); font-size:1em; transition:color 0.2s; width:16px; text-align:center;"></i>
-                    <span style="font-size:0.82em; color:#ccc;">Temas</span>
+                    <span style="font-size:0.82em; color:var(--text-main);">Temas</span>
                 </div>
-                <input type="text" id="filtro-tema-val" placeholder="1,2  ó  1-5  ó  1-3,7" style="width:100%; box-sizing:border-box; background:#111; border:1px solid #444; border-radius:4px; color:#ddd; font-size:0.78em; padding:4px 7px; outline:none;">
+                <input type="text" id="filtro-tema-val" placeholder="1,2  ó  1-5  ó  1-3,7" style="width:100%; box-sizing:border-box; background:var(--bg-color); border:1px solid var(--border-light); border-radius:4px; color:var(--text-main); font-size:0.78em; padding:4px 7px; outline:none;">
             </div>
 
-            <div style="padding:7px 10px; border-radius:6px; background:#1a1a1a; border:1px solid #2a2a2a;">
+            <div style="padding:7px 10px; border-radius:6px; background:var(--card-bg); border:1px solid var(--border);">
                 <input type="checkbox" id="check-filtro-rango" style="display:none;">
                 <div id="btn-document-5" style="display:flex; align-items:center; gap:10px; cursor:pointer; margin-bottom:5px; user-select:none;">
                     <i id="icon-rango" class="fa-solid fa-moon" style="color:var(--surface-4); font-size:1em; transition:color 0.2s; width:16px; text-align:center;"></i>
-                    <span style="font-size:0.82em; color:#ccc;">Rango de índices</span>
+                    <span style="font-size:0.82em; color:var(--text-main);">Rango de índices</span>
                 </div>
-                <input type="text" id="filtro-rango-val" placeholder="5-12  ó  1,3,7-10" style="width:100%; box-sizing:border-box; background:#111; border:1px solid #444; border-radius:4px; color:#ddd; font-size:0.78em; padding:4px 7px; outline:none;">
+                <input type="text" id="filtro-rango-val" placeholder="5-12  ó  1,3,7-10" style="width:100%; box-sizing:border-box; background:var(--bg-color); border:1px solid var(--border-light); border-radius:4px; color:var(--text-main); font-size:0.78em; padding:4px 7px; outline:none;">
             </div>
 
-            <div style="padding:7px 10px; border-radius:6px; background:#1a1a1a; border:1px solid #2a2a2a;">
+            <div style="padding:7px 10px; border-radius:6px; background:var(--card-bg); border:1px solid var(--border);">
                 <input type="checkbox" id="check-filtro-tipo" style="display:none;">
                 <div id="btn-document-6" style="display:flex; align-items:center; gap:10px; cursor:pointer; margin-bottom:7px; user-select:none;">
                     <i id="icon-tipo" class="fa-solid fa-satellite" style="color:var(--surface-4); font-size:1em; transition:color 0.2s; width:16px; text-align:center;"></i>
-                    <span style="font-size:0.82em; color:#ccc;">Tipo / Apartado</span>
+                    <span style="font-size:0.82em; color:var(--text-main);">Tipo / Apartado</span>
                 </div>
                 <div id="filtro-tipo-grid" style="display:flex; flex-wrap:wrap; gap:5px;"></div>
             </div>
 
-            <div style="padding:7px 10px; border-radius:6px; background:#1a1a1a; border:1px solid #2a2a2a;">
+            <div style="padding:7px 10px; border-radius:6px; background:var(--card-bg); border:1px solid var(--border);">
                 <input type="checkbox" id="check-filtro-dificultad" style="display:none;">
                 <div id="btn-document-7" style="display:flex; align-items:center; gap:10px; cursor:pointer; margin-bottom:7px; user-select:none;">
                     <i id="icon-dificultad" class="fa-solid fa-meteor" style="color:var(--surface-4); font-size:1em; transition:color 0.2s; width:16px; text-align:center;"></i>
-                    <span style="font-size:0.82em; color:#ccc;">Por Fase de Aprendizaje (FSRS)</span>
+                    <span style="font-size:0.82em; color:var(--text-main);">Por Fase de Aprendizaje (FSRS)</span>
                 </div>
                 <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:0.78em; color:#4caf50; background:rgba(76,175,80,0.1); border:1px solid rgba(76,175,80,0.4); border-radius:12px; padding:3px 10px; user-select:none;">
-                        <input type="checkbox" id="check-dif-1" style="accent-color:#4caf50;"> Mantenimiento (Fácil)
+                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:0.78em; color:var(--status-blue-text); background:color-mix(in srgb, var(--status-blue) 10%, transparent); border:1px solid color-mix(in srgb, var(--status-blue) 40%, transparent); border-radius:12px; padding:3px 10px; user-select:none;">
+                        <input type="checkbox" id="check-dif-1" style="accent-color:var(--status-blue);"> Mantenimiento (Fácil)
                     </label>
-                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:0.78em; color:#2196f3; background:rgba(33,150,243,0.1); border:1px solid rgba(33,150,243,0.4); border-radius:12px; padding:3px 10px; user-select:none;">
-                        <input type="checkbox" id="check-dif-2" style="accent-color:#2196f3;"> Retención (Bien)
+                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:0.78em; color:var(--status-green-text); background:color-mix(in srgb, var(--status-green) 10%, transparent); border:1px solid color-mix(in srgb, var(--status-green) 40%, transparent); border-radius:12px; padding:3px 10px; user-select:none;">
+                        <input type="checkbox" id="check-dif-2" style="accent-color:var(--status-green);"> Retención (Bien)
                     </label>
-                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:0.78em; color:#ff9800; background:rgba(255,152,0,0.1); border:1px solid rgba(255,152,0,0.4); border-radius:12px; padding:3px 10px; user-select:none;">
-                        <input type="checkbox" id="check-dif-3" style="accent-color:#ff9800;"> Consolidación (Difícil)
+                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:0.78em; color:var(--status-yellow-text); background:color-mix(in srgb, var(--status-yellow) 10%, transparent); border:1px solid color-mix(in srgb, var(--status-yellow) 40%, transparent); border-radius:12px; padding:3px 10px; user-select:none;">
+                        <input type="checkbox" id="check-dif-3" style="accent-color:var(--status-yellow);"> Consolidación (Difícil)
                     </label>
-                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:0.78em; color:#f44336; background:rgba(244,67,54,0.1); border:1px solid rgba(244,67,54,0.4); border-radius:12px; padding:3px 10px; user-select:none;">
-                        <input type="checkbox" id="check-dif-4" style="accent-color:#f44336;"> Reaprendizaje (Crítica)
+                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:0.78em; color:var(--status-red-text); background:color-mix(in srgb, var(--status-red) 10%, transparent); border:1px solid color-mix(in srgb, var(--status-red) 40%, transparent); border-radius:12px; padding:3px 10px; user-select:none;">
+                        <input type="checkbox" id="check-dif-4" style="accent-color:var(--status-red);"> Reaprendizaje (Crítica)
                     </label>
                 </div>
             </div>
@@ -1880,16 +1988,16 @@
         <!-- Footer fijo -->
         <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; border-top:1px solid var(--surface-2); flex-shrink:0;">
             <button id="btn-limpiarfiltros" class="btn-ghost">✕ Resetear</button>
-            <span id="contador-filtro-modal" style="font-size:0.78em; color:var(--text-subtle);; font-family:monospace;"></span>
-            <button id="btn-cerrarmodalfiltros-2" style="background:rgba(143, 47, 162,0.15); border:1px solid #AE39C6; color:#AE39C6; font-size:0.8em; cursor:pointer; padding:5px 14px; border-radius:6px; font-weight:bold;">Aplicar</button>
+            <span id="contador-filtro-modal" style="font-size:0.78em; color:var(--text-subtle); font-family:monospace;"></span>
+            <button id="btn-cerrarmodalfiltros-2" style="background:color-mix(in srgb, var(--accent) 15%, transparent); border:1px solid var(--accent); color:var(--accent-text); font-size:0.8em; cursor:pointer; padding:5px 14px; border-radius:6px; font-weight:bold;">Aplicar</button>
         </div>
     </div>
 </div>
 
 <div id="modal-montecarlo" class="modal-overlay">
     <div class="modal-content glass-card" style="max-width: 700px; width: 95%;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">
-            <h2 style="margin: 0; color: var(--accent); font-size: 1.2rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid color-mix(in srgb, var(--text-main) 10%, transparent); padding-bottom: 10px;">
+            <h2 style="margin: 0; color:var(--accent-text); font-size: 1.2rem;">
                 <i class="fa-solid fa-microchip"></i> Motor de Simulación FSRS
             </h2>
             <button onclick="window.cerrarModalMonteCarlo()" style="background: transparent; border: none; color: var(--text-muted); font-size: 1.5rem; cursor: pointer;">✕</button>
@@ -1926,10 +2034,10 @@
 
         <!-- Resultados de la simulación -->
         <div id="mc-resultados" style="display: none;">
-            <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 10px; margin-bottom: 15px;">
+            <div style="background: color-mix(in srgb, var(--bg-color) 30%, transparent); border-radius: 8px; padding: 10px; margin-bottom: 15px;">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
                     <span><i class="fa-solid fa-arrow-up-right-dots"></i> Probabilidad de aprobar</span>
-                    <span id="mc-probabilidad" style="font-weight: bold; color: var(--accent);">--%</span>
+                    <span id="mc-probabilidad" style="font-weight: bold; color:var(--accent-text);">--%</span>
                 </div>
                 <div style="display: flex; justify-content: space-between;">
                     <span><i class="fa-solid fa-crosshairs"></i> Nota media esperada</span>
@@ -1942,7 +2050,7 @@
                 <!-- Aquí se listarán las tarjetas recomendadas -->
             </div>
 
-            <div style="font-size: 0.7em; color: var(--text-subtle);; text-align: center; border-top: 1px solid var(--surface-2); padding-top: 10px;">
+            <div style="font-size: 0.7em; color: var(--text-subtle); text-align: center; border-top: 1px solid var(--surface-2); padding-top: 10px;">
                 <i class="fa-solid fa-info-circle"></i> Haz clic en una tarjeta para añadirla al principio de tu cola de estudio.
             </div>
         </div>
@@ -1953,8 +2061,8 @@
     </div>
 </div>
 
-<div id="modo-estudio-modal" style="display:none; position:fixed; inset:0; z-index:10000; background:rgba(0,0,0,0.85); backdrop-filter:blur(4px); justify-content:center; align-items:center;">
-    <div class="modal-content" style="max-width:500px; width:95%; border:1px solid #444; background:var(--card-bg); border-radius:12px; padding:20px;">
+<div id="modo-estudio-modal" style="display:none; position:fixed; inset:0; z-index:10000; background:color-mix(in srgb, var(--bg-color) 85%, transparent); backdrop-filter:blur(4px); justify-content:center; align-items:center;">
+    <div class="modal-content" style="max-width:500px; width:95%; border:1px solid var(--border-light); background:var(--card-bg); border-radius:12px; padding:20px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
             <h3 style="margin:0; color:var(--text-eee);">Modo de Estudio</h3>
             <button id="btn-cerrar-modo-estudio" style="background:transparent; border:none; color:var(--text-muted); font-size:1.2em; cursor:pointer;">✕</button>
@@ -1963,47 +2071,47 @@
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
             <!-- Aleatorio -->
             <input type="radio" name="radio-modo-estudio" id="check-modo-aleatorio" value="aleatorio" style="display:none;">
-            <label for="check-modo-aleatorio" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:#1a1a1a; border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
+            <label for="check-modo-aleatorio" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:var(--card-bg); border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
                 <i id="icon-modo-aleatorio" class="fa-solid fa-shuffle" style="font-size:2em; color:var(--surface-4); transition:color 0.2s;"></i>
-                <strong style="color:#ccc; font-size:0.95em;">Aleatorio</strong>
-                <span style="color:#777; font-size:0.75em;">Baraja activo</span>
+                <strong style="color:var(--text-main); font-size:0.95em;">Aleatorio</strong>
+                <span style="color:var(--text-muted); font-size:0.75em;">Baraja activo</span>
             </label>
 
             <!-- Secuencial c/ Retraso -->
             <input type="radio" name="radio-modo-estudio" id="check-modo-retraso" value="secuencial_retraso" style="display:none;">
-            <label for="check-modo-retraso" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:#1a1a1a; border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
+            <label for="check-modo-retraso" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:var(--card-bg); border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
                 <i id="icon-modo-retraso" class="fa-solid fa-sort-amount-down" style="font-size:2em; color:var(--surface-4); transition:color 0.2s;"></i>
-                <strong style="color:#ccc; font-size:0.95em;">Retraso</strong>
-                <span style="color:#777; font-size:0.75em;">Atrasadas 1º</span>
+                <strong style="color:var(--text-main); font-size:0.95em;">Retraso</strong>
+                <span style="color:var(--text-muted); font-size:0.75em;">Atrasadas 1º</span>
             </label>
 
             <!-- Secuencial Puro -->
             <input type="radio" name="radio-modo-estudio" id="check-modo-puro" value="secuencial_puro" style="display:none;">
-            <label for="check-modo-puro" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:#1a1a1a; border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
+            <label for="check-modo-puro" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:var(--card-bg); border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
                 <i id="icon-modo-puro" class="fa-solid fa-list-ol" style="font-size:2em; color:var(--surface-4); transition:color 0.2s;"></i>
-                <strong style="color:#ccc; font-size:0.95em;">Secuencial</strong>
-                <span style="color:#777; font-size:0.75em;">Orden temario</span>
+                <strong style="color:var(--text-main); font-size:0.95em;">Secuencial</strong>
+                <span style="color:var(--text-muted); font-size:0.75em;">Orden temario</span>
             </label>
 
             <input type="checkbox" id="check-modo-lectura" style="display:none;">
-            <label for="check-modo-lectura" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:#1a1a1a; border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
+            <label for="check-modo-lectura" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:var(--card-bg); border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
                 <i id="icon-modo-lectura" class="fa-solid fa-book-open" style="font-size:2em; color:var(--surface-4); transition:color 0.2s;"></i>
-                <strong style="color:#ccc; font-size:0.95em;">Lectura</strong>
-                <span style="color:#777; font-size:0.75em;">Mostrar respuesta siempre</span>
+                <strong style="color:var(--text-main); font-size:0.95em;">Lectura</strong>
+                <span style="color:var(--text-muted); font-size:0.75em;">Mostrar respuesta siempre</span>
             </label>
 
             <input type="radio" name="radio-modo-estudio" id="check-modo-anki" value="anki" style="display:none;">
-            <label for="check-modo-anki" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:#1a1a1a; border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
+            <label for="check-modo-anki" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:var(--card-bg); border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
                 <i id="icon-modo-anki" class="fa-solid fa-stopwatch" style="font-size:2em; color:var(--surface-4); transition:color 0.2s;"></i>
-                <strong style="color:#ccc; font-size:0.95em;">Anki</strong>
-                <span style="color:#777; font-size:0.75em;">Pasos cortos (1m, 10m, 1h, 1d)</span>
+                <strong style="color:var(--text-main); font-size:0.95em;">Anki</strong>
+                <span style="color:var(--text-muted); font-size:0.75em;">Pasos cortos (1m, 10m, 1h, 1d)</span>
             </label>
 
             <input type="radio" name="radio-modo-estudio" id="check-modo-montecarlo" value="montecarlo" style="display:none;">
-            <label for="check-modo-montecarlo" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:#1a1a1a; border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
+            <label for="check-modo-montecarlo" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:var(--card-bg); border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
                 <i id="icon-modo-montecarlo" class="fa-solid fa-chart-line" style="font-size:2em; color:var(--surface-4); transition:color 0.2s;"></i>
-                <strong style="color:#ccc; font-size:0.95em;">Máx. Utilidad</strong>
-                <span style="color:#777; font-size:0.75em;">Top Impacto (FSRS)</span>
+                <strong style="color:var(--text-main); font-size:0.95em;">Máx. Utilidad</strong>
+                <span style="color:var(--text-muted); font-size:0.75em;">Top Impacto (FSRS)</span>
             </label>
         </div>
     </div>
@@ -2012,65 +2120,74 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/standalone/umd/vis-network.min.js"></script>
 <!-- Módulos cargados en orden de dependencias -->
-<script src="src/js/logger.js"></script>
-<script src="src/js/command-registry.js"></script>
-<script src="src/js/event-bus.js"></script>
-<script src="src/js/state.js"></script>
-<script src="src/js/db.js" defer></script>
-<script src="src/js/planner-model.js?v=2.10.0"></script>
-<script src="src/js/planner-import.js?v=2.10.0"></script>
-<script src="src/js/planner-observations.js?v=2.10.0"></script>
-<script src="src/js/planner-estimator.js?v=2.10.0"></script>
-<script src="src/js/planner-repository.js?v=2.10.0"></script>
-<script src="src/js/planner-tracking.js?v=2.10.0"></script>
-<script src="src/js/planner-engine.js?v=2.10.0" defer></script>
-<script src="src/js/domain.js" defer></script>
-<script src="src/js/study-engine.js" defer></script>
-<script src="src/js/ui.js" defer></script>
-<script src="src/js/telemetry.js" defer></script>
-<script src="src/js/feynman.js" defer></script>
-<script src="src/js/interfaz/ui-feynman.js" defer></script>
-<script src="src/js/exam.js?v=2.8.1" defer></script>
-<script src="src/js/quiz.js" defer></script>
-<script src="src/js/ui-quiz.js" defer></script>
-<script src="src/js/timer.js?v=2.10.0" defer></script>
-<script src="src/js/tasks.js" defer></script>
-<script src="src/js/pdf-manager.js" defer></script> 
-<script src="src/js/toast.js"></script>
-<script src="src/js/interfaz/ui-core.js"></script>
-<script src="src/js/interfaz/ui-study.js"></script>
-<script src="src/js/interfaz/ui-dashboard.js"></script>
-<script src="src/js/interfaz/ui-editor.js"></script>
-<script src="src/js/interfaz/ui-agenda.js"></script>
-<script src="src/js/interfaz/ui-settings.js"></script>
-<script src="src/js/interfaz/ui-sidebar.js"></script>
-<script src="src/js/interfaz/ui-pomo.js"></script>
-<script src="src/js/interfaz/ui-amigos.js"></script>
-<script src="src/js/interfaz/ui-graph.js"></script>
-<script src="src/js/interfaz/ui-planner-sessions.js?v=2.10.0"></script>
-<script src="src/js/interfaz/ui-planner-academic.js?v=2.10.0"></script>
-<script src="src/js/interfaz/ui-examplanner.js?v=2.10.0"></script>
-<script src="src/js/ai.js" defer></script> 
-<script src="src/js/parser.js" defer></script>
-<script src="src/js/data-io.js?v=2.10.0" defer></script> <script src="src/js/pizarra.js" defer></script>
-<script src="src/js/firebase.js" defer></script>
-<script src="src/js/amigos.js"></script>
-<script src="src/js/widget-manager.js"></script>
-<script src="src/js/colors.js"></script>
-<script src="src/js/agenda.js"></script>
-<script src="src/js/asignaturas.js"></script>
-<script src="src/js/editor.js"></script>
-<script src="src/js/ia-service.js"></script>
-<script src="src/js/settings.js"></script>
-<script src="src/js/filters.js"></script>
-<script src="src/js/mobile.js"></script>
-<script src="src/js/graph-layout.js"></script>
-<script src="src/js/graph.js"></script>
-<script src="src/js/graph-ai.js" defer></script>
-<script src="src/js/graph-exam.js" defer></script>
-<script src="src/js/test-ai.js" defer></script>
-<script src="src/js/audio-manager.js"></script>
-<script src="src/js/app.js?v=2.10.0" defer></script>
+<script src="src/js/logger.js?v=2.13.0"></script>
+<script src="src/js/command-registry.js?v=2.13.0"></script>
+<script src="src/js/event-bus.js?v=2.13.0"></script>
+<script src="src/js/state.js?v=2.13.0"></script>
+<script src="src/js/db.js?v=2.13.0" defer></script>
+<script src="src/js/planner-model.js?v=2.13.0"></script>
+<script src="src/js/planner-import.js?v=2.13.0"></script>
+<script src="src/js/planner-observations.js?v=2.13.0"></script>
+<script src="src/js/planner-estimator.js?v=2.13.0"></script>
+<script src="src/js/planner-repository.js?v=2.13.0"></script>
+<script src="src/js/planner-tracking.js?v=2.13.0"></script>
+<script src="src/js/planner-engine.js?v=2.13.0" defer></script>
+<script src="src/js/planner-forecast.js?v=2.13.0" defer></script>
+<script src="src/js/domain.js?v=2.13.0" defer></script>
+<script src="src/js/study-engine.js?v=2.13.0" defer></script>
+<script src="src/js/ui.js?v=2.13.0" defer></script>
+<script src="src/js/telemetry.js?v=2.13.0" defer></script>
+<script src="src/js/feynman.js?v=2.13.0" defer></script>
+<script src="src/js/interfaz/ui-feynman.js?v=2.13.0" defer></script>
+<script src="src/js/exam.js?v=2.13.0" defer></script>
+<script src="src/js/quiz.js?v=2.13.0" defer></script>
+<script src="src/js/ui-quiz.js?v=2.13.0" defer></script>
+<script src="src/js/timer.js?v=2.13.0" defer></script>
+<script src="src/js/tasks.js?v=2.13.0" defer></script>
+<script src="src/js/pdf-manager.js?v=2.13.0" defer></script> 
+<script src="src/js/toast.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-core.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-study.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-dashboard.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-editor.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-agenda.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-settings.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-sidebar.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-pomo.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-amigos.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-graph.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-planner-sessions.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-planner-forecast.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-planner-academic.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-examplanner.js?v=2.13.0"></script>
+<script src="src/js/ai.js?v=2.13.0" defer></script> 
+<script src="src/js/parser.js?v=2.13.0" defer></script>
+<script src="src/js/data-io.js?v=2.13.0" defer></script> <script src="src/js/pizarra.js?v=2.13.0" defer></script>
+<script src="src/js/firebase.js?v=2.13.0" defer></script>
+<script src="src/js/amigos.js?v=2.13.0"></script>
+<script src="src/js/widget-manager.js?v=2.13.0"></script>
+<script src="src/js/colors.js?v=2.13.0"></script>
+<script src="src/js/agenda.js?v=2.13.0"></script>
+<script src="src/js/asignaturas.js?v=2.13.0"></script>
+<script src="src/js/editor.js?v=2.13.0"></script>
+<script src="src/js/ia-service.js?v=2.13.0"></script>
+<script src="src/js/settings.js?v=2.13.0"></script>
+<script src="src/js/filters.js?v=2.13.0"></script>
+<script src="src/js/mobile.js?v=2.13.0"></script>
+<script src="src/js/graph-layout.js?v=2.13.0"></script>
+<script src="src/js/graph.js?v=2.13.0"></script>
+<script src="src/js/graph-ai.js?v=2.13.0" defer></script>
+<script src="src/js/graph-exam.js?v=2.13.0" defer></script>
+<script src="src/js/test-ai.js?v=2.13.0" defer></script>
+<script src="src/js/audio-manager.js?v=2.13.0"></script>
+<script src="src/js/atlas-config.js?v=2.13.0" defer></script>
+<script src="src/js/atlas-engine.js?v=2.13.0" defer></script>
+<script src="src/js/atlas-ai.js?v=2.13.0" defer></script>
+<script src="src/js/atlas-demo.js?v=2.13.0" defer></script>
+<script src="src/js/atlas.js?v=2.13.0" defer></script>
+<script src="src/js/interfaz/ui-atlas.js?v=2.13.0" defer></script>
+<script src="src/js/pwa-notifications.js?v=2.13.0" defer></script>
+<script src="src/js/app.js?v=2.13.0" defer></script>
 
 
 

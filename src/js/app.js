@@ -599,6 +599,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 function _isVisibleOverlayEl(el) {
     if (!el || el.hidden) return false;
+    if (el.id === 'fechas-modal' || el.id === 'modal-montecarlo') {
+        return el.classList.contains('visible');
+    }
     const disp = el.style.display;
     if (disp) return disp !== 'none';
     return !el.classList.contains('hidden') && window.getComputedStyle(el).display !== 'none';

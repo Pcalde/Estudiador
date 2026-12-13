@@ -8,7 +8,7 @@
 //   → ui.js → app.js  ← este archivo
 // ════════════════════════════════════════════════════════════════
 
-const APP_VERSION = "2.13.0";
+const APP_VERSION = "2.13.3";
 
 // ────────────────────────────────────────────────────────────────
 // UTIL — helpers privados reutilizables
@@ -558,10 +558,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         
     
 
-    // 6. Cierre automático sidebar móvil al seleccionar asignatura
-    document.getElementById('lista-asignaturas')?.addEventListener('click', (event) => {
-        if (event.target.closest('.sidebar-subject') && window.innerWidth <= 950) cerrarPanelesMoviles();
-    });
     document.getElementById('mc-btn-simular')?.addEventListener('click', () => {
         if (typeof window.lanzarSimulacionMonteCarlo === 'function') {
             window.lanzarSimulacionMonteCarlo();
@@ -593,33 +589,38 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.target.value = "";
     });
 
-    // 8. Controlador de teclado global
-    // ESTAMOS CEDIENDO EN ESTE ASPECTO DEUDA TÉCNICA POR SER SIMPLEMENTE UNA TONTERÍA VISUAL: EL SIMULARCLICKVISUAL
-    // GANAMOS POCO METIÉNDOLO EN UI EN COMPARACIÓN A DEJARLO AHÍ, NO ES IMPORTANTE
+});
+
+// Controlador de teclado global, independiente del arranque asíncrono.
+
+function enfocarTarjetaEstudio() {
+    const card = document.getElementById('study-card');
+    if (!card || card.classList.contains('hidden')) return;
+    if (!card.hasAttribute('tabindex')) card.tabIndex = -1;
+    card.focus({ preventScroll: true });
+}
 
 function _isVisibleOverlayEl(el) {
-    if (!el || el.hidden) return false;
-    if (el.id === 'fechas-modal' || el.id === 'modal-montecarlo') {
-        return el.classList.contains('visible');
-    }
-    const disp = el.style.display;
-    if (disp) return disp !== 'none';
-    return !el.classList.contains('hidden') && window.getComputedStyle(el).display !== 'none';
+    if (!el || el.hidden || el.classList.contains('hidden')) return false;
+    // Monte Carlo se oculta con opacidad y pointer-events, no con display.
+    if (el.classList.contains('modal-overlay') && !el.classList.contains('visible')) return false;
+    const style = window.getComputedStyle(el);
+    return style.display !== 'none' && style.visibility !== 'hidden' && style.visibility !== 'collapse';
 }
 
 function isOverlayOpen() {
     if (document.querySelector('dialog[open]')) return true;
-    if (document.getElementById('examplanner-workspace')) return true;
+    if (_isVisibleOverlayEl(document.getElementById('examplanner-workspace'))) return true;
     const pizarra = document.getElementById('pizarra-canvas');
-    if (pizarra && (pizarra.classList.contains('pizarra-activa') || pizarra.style.display === 'block')) return true;
+    if (_isVisibleOverlayEl(pizarra)) return true;
     const graphModal = document.getElementById('modal-graph');
-    if (graphModal && !graphModal.classList.contains('hidden')) return true;
+    if (_isVisibleOverlayEl(graphModal)) return true;
     const atlas = document.getElementById('atlas-modal');
-    if (atlas && !atlas.hidden) return true;
+    if (_isVisibleOverlayEl(atlas)) return true;
     const overlayIds = [
         'ajustes-modal', 'pomodoro-modal', 'fechas-modal', 'modal-amigos',
         'modal-filtros', 'modal-montecarlo', 'modo-estudio-modal',
-        'examen-modal', 'summary-modal', 'editor-container'
+        'examen-modal', 'resumen-sesion-modal', 'editor-card', 'import-card', 'json-editor-card'
     ];
     return overlayIds.some(id => _isVisibleOverlayEl(document.getElementById(id)));
 }
@@ -636,8 +637,16 @@ function _examenTieneRespuestas() {
     return !!(ta && ta.value.trim());
 }
 
+// El listener de estudio no depende del arranque de widgets, audio ni estadísticas.
+document.addEventListener('click', (event) => {
+    if (event.target.closest?.('.sidebar-subject')) {
+        if (window.innerWidth <= 950 && typeof cerrarPanelesMoviles === 'function') cerrarPanelesMoviles();
+        enfocarTarjetaEstudio();
+    }
+});
+
 document.addEventListener('keydown', (e) => {
-    if (!e.key) return;
+    if (!e.key || e.defaultPrevented || e.isComposing) return;
     if (e.target.closest?.('#sidebar, #sidebar-folder-dialog')) return;
     const key     = e.key.toLowerCase();
     const tag     = e.target.tagName;
@@ -649,13 +658,13 @@ document.addEventListener('keydown', (e) => {
         const pizarra = document.getElementById('pizarra-canvas');
         const stack = [
             ['modal-filtros',      () => typeof cerrarModalFiltros === 'function' ? cerrarModalFiltros() : Util.toggleModal('modal-filtros', false)],
-            ['modo-estudio-modal', () => Util.toggleModal('modo-estudio-modal', false)],
-            ['modal-montecarlo',   () => Util.toggleModal('modal-montecarlo', false)],
+            ['modo-estudio-modal', () => { const modal = document.getElementById('modo-estudio-modal'); if (modal) modal.style.display = 'none'; }],
+            ['modal-montecarlo',   () => document.getElementById('modal-montecarlo')?.classList.remove('visible')],
             ['fechas-modal',       () => typeof cerrarFechasModal === 'function' ? cerrarFechasModal() : Util.toggleModal('fechas-modal', false)],
             ['modal-amigos',       () => typeof cerrarModalAmigos === 'function' ? cerrarModalAmigos() : Util.toggleModal('modal-amigos', false)],
             ['pomodoro-modal',     () => typeof cerrarModalPomodoro === 'function' ? cerrarModalPomodoro() : Util.toggleModal('pomodoro-modal', false)],
             ['ajustes-modal',      () => UI?.cerrarAjustes?.()],
-            ['summary-modal',      () => typeof cerrarResumenSesion === 'function' ? cerrarResumenSesion() : Util.toggleModal('summary-modal', false)]
+            ['resumen-sesion-modal', () => typeof cerrarResumenSesion === 'function' ? cerrarResumenSesion() : document.getElementById('resumen-sesion-modal')?.classList.remove('visible')]
         ];
         for (const [id, closeFn] of stack) {
             if (_isVisibleOverlayEl(document.getElementById(id))) {
@@ -664,7 +673,7 @@ document.addEventListener('keydown', (e) => {
                 return;
             }
         }
-        if (pizarra && (pizarra.classList.contains('pizarra-activa') || pizarra.style.display === 'block')) {
+        if (_isVisibleOverlayEl(pizarra)) {
             e.preventDefault();
             if (typeof Pizarra !== 'undefined') Pizarra.toggle(false);
             return;
@@ -676,10 +685,7 @@ document.addEventListener('keydown', (e) => {
             return;
         }
         const omni = document.getElementById('ai-chat-widget');
-        const hasHigherOverlay = document.getElementById('examplanner-workspace') ||
-            !document.getElementById('modal-graph')?.classList.contains('hidden') ||
-            (document.getElementById('atlas-modal') && !document.getElementById('atlas-modal').hidden) ||
-            _isVisibleOverlayEl(document.getElementById('editor-container'));
+        const hasHigherOverlay = isOverlayOpen();
         if (!hasHigherOverlay && omni && !omni.classList.contains('hidden') && omni.style.display !== 'none') {
             e.preventDefault();
             document.getElementById('btn-togglechat')?.click();
@@ -731,7 +737,7 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
-    if (isInput) return;
+    if (isInput || e.ctrlKey || e.metaKey || e.altKey) return;
     if (isInteractive && (key === ' ' || key === 'enter')) return;
     if (isOverlayOpen()) return;
 
@@ -803,8 +809,7 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-    Logger.info("Estudiador: Teclado global listo.");
-});
+Logger.info("Estudiador: Teclado global listo.");
 
 // ────────────────────────────────────────────────────────────────
 // EVENT DELEGATION — elementos generados dinámicamente
@@ -961,7 +966,14 @@ document.addEventListener('DOMContentLoaded', () => {
     on('#btn-procesarimportacion',        'click',  procesarImportacion);
     on('#btn-procesarimportacionlatex',   'click',  procesarImportacionLatex);
 
-    // Tarjeta de estudio
+    // Tarjeta de estudio: después de un clic de ratón, Enter vuelve a
+    // controlar la respuesta en lugar de activar el último botón pulsado.
+    on('#study-card', 'click', event => {
+        if (event.detail > 0 && event.target.closest(
+            '#btn-main-revelar, #btn-ocultar, #btn-prev, #btn-siguientetarjeta, ' +
+            '#btn-procesarrepaso, #btn-procesarrepaso-2, #btn-procesarrepaso-3, #btn-procesarrepaso-4'
+        )) enfocarTarjetaEstudio();
+    });
     on('#btn-main-revelar', 'click', () => { if (typeof UI !== 'undefined' && UI.revelar) UI.revelar(); });
     on('#btn-ocultar', 'click', () => { if (typeof UI !== 'undefined' && UI.ocultarRespuesta) UI.ocultarRespuesta(); });
     on('#btn-procesarrepaso',  'click',  () => window.procesarRepaso(1));
@@ -978,7 +990,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const radio = document.querySelector(`input[name="radio-modo-estudio"][value="${modoActual}"]`);
         if (radio) radio.checked = true;
         _syncModoModalVisual(modoActual);
-        document.getElementById('modo-estudio-modal').style.display = 'flex';
+        const modal = document.getElementById('modo-estudio-modal');
+        if (modal) { modal.classList.remove('hidden'); modal.style.display = 'flex'; }
     });
 
     // Cerrar Modal
@@ -1362,8 +1375,8 @@ document.addEventListener('DOMContentLoaded', () => {
         ['fechas-modal',       () => typeof cerrarFechasModal === 'function' && cerrarFechasModal()],
         ['modal-amigos',       () => typeof cerrarModalAmigos === 'function' && cerrarModalAmigos()],
         ['modal-filtros',      () => typeof cerrarModalFiltros === 'function' && cerrarModalFiltros()],
-        ['modal-montecarlo',   () => Util.toggleModal('modal-montecarlo', false)],
-        ['modo-estudio-modal', () => Util.toggleModal('modo-estudio-modal', false)]
+        ['modal-montecarlo',   () => document.getElementById('modal-montecarlo')?.classList.remove('visible')],
+        ['modo-estudio-modal', () => { const modal = document.getElementById('modo-estudio-modal'); if (modal) modal.style.display = 'none'; }]
     ].forEach(([id, closeFn]) => {
         const modalEl = document.getElementById(id);
         modalEl?.addEventListener('click', (e) => {

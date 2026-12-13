@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Estudiador Pro">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#077215"/>
+      <stop offset="100%" stop-color="#0d9b22"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <rect x="116" y="136" width="236" height="176" rx="22" fill="#ffffff" opacity="0.22" transform="rotate(-8 234 224)"/>
+  <rect x="138" y="160" width="248" height="196" rx="22" fill="#ffffff"/>
+  <rect x="174" y="202" width="144" height="22" rx="11" fill="#077215"/>
+  <rect x="174" y="246" width="176" height="16" rx="8" fill="#52606d"/>
+  <rect x="174" y="282" width="124" height="16" rx="8" fill="#9aa5b1"/>
+  <circle cx="368" cy="176" r="40" fill="#ff9800" stroke="#077215" stroke-width="10"/>
+  <path d="M368 154v24l16 10" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

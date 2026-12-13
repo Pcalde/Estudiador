@@ -629,36 +629,33 @@
     font-weight: 700 !important;
 }
 
-/* ── Examen: header & footer sticky para que Feynman no tape los botones ── */
+/* ── Examen: scroll fluido en configuración y pantallas activas ── */
+#examen-modal {
+    overflow-y: auto;
+}
 #examen-modal .exam-setup-panel {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    overflow-y: auto;
     padding: 0;
 }
 #examen-modal .exam-setup-header {
     padding: clamp(14px, 3vw, 22px) clamp(16px, 4vw, 28px) 12px;
     margin-bottom: 0;
     border-bottom: 1px solid var(--border);
-    flex-shrink: 0;
 }
 #examen-modal .exam-mode-selector {
     padding: 12px clamp(16px, 4vw, 28px) 10px;
     margin-bottom: 0;
-    flex-shrink: 0;
 }
 #examen-config .exam-setup-columns {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
     padding: 12px clamp(16px, 4vw, 28px) 16px;
     margin-bottom: 0;
 }
 #examen-modal .exam-setup-footer {
+    position: sticky;
+    bottom: 0;
     padding: 12px clamp(16px, 4vw, 28px) clamp(14px, 3vw, 20px);
     border-top: 1px solid var(--border);
     background: var(--card-bg);
-    flex-shrink: 0;
 }
 #quiz-pregunta .exam-question-progress {
     display: flex;

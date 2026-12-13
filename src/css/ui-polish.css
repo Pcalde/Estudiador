@@ -1,0 +1,825 @@
+/* ════════════════════════════════════════════════════════════════
+   UI-POLISH.CSS — Mejoras visuales, layout, contraste y responsive
+   Mantiene todas las paletas y estilos visuales de styles.css.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── Z-Index unificado para modales fullscreen y pizarra ── */
+#examen-modal,
+#modo-estudio-modal {
+    z-index: var(--z-fullscreen) !important;
+}
+#pizarra-controls {
+    z-index: calc(var(--z-pizarra) + 1) !important;
+}
+
+/* ── Cabecera de bienvenida y estados vacíos de estudio ── */
+.welcome-panel {
+    margin: 36px auto 0;
+    padding: 32px 26px;
+    max-width: 640px;
+    width: 100%;
+    box-sizing: border-box;
+    text-align: center;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-md);
+}
+.welcome-icon {
+    width: 60px;
+    height: 60px;
+    margin: 0 auto 14px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 1.5rem;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.welcome-panel h2 {
+    margin: 0 0 8px;
+    color: var(--text-main);
+    padding: 0;
+}
+.welcome-panel p {
+    margin: 0 auto 20px;
+    max-width: 440px;
+    color: var(--text-muted);
+    line-height: 1.55;
+    font-size: 0.94rem;
+}
+.welcome-actions,
+.empty-study-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 14px;
+}
+.welcome-actions .btn-modern,
+.empty-study-actions .btn-modern {
+    flex-direction: row;
+    gap: 8px;
+    min-width: 0;
+    padding: 10px 16px;
+    font-size: 0.88rem;
+}
+.empty-study-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 22px 12px;
+    gap: 8px;
+}
+.empty-study-icon {
+    font-size: 1.9rem;
+    color: var(--accent-text);
+    opacity: 0.85;
+}
+.empty-study-state p {
+    margin: 0;
+    color: var(--text-muted);
+    max-width: 420px;
+    line-height: 1.5;
+}
+
+/* ── Tarjeta de estudio: cabecera, badges, filtros activos y botones 1-4 ── */
+.card-header {
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.card-header-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.card-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+.meta-fecha-badge {
+    font-size: 0.78em;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: var(--r-xl);
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+}
+.active-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 12px;
+}
+.active-filter-chips[hidden] { display: none; }
+.filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: var(--r-xl);
+    font-size: 0.74rem;
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    color: var(--accent-text);
+}
+.filter-chip button {
+    background: none;
+    border: 0;
+    padding: 0 2px;
+    color: inherit;
+    cursor: pointer;
+    font-size: 0.9em;
+    line-height: 1;
+}
+.filter-chip button:hover { opacity: 0.75; }
+
+.dif-buttons-row {
+    display: flex;
+    width: 100%;
+    gap: 8px;
+}
+.controls .btn-dif {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 54px;
+    padding: 10px 8px;
+}
+.dif-key { font-size: 1rem; font-weight: 700; line-height: 1.1; }
+.dif-label { font-size: 0.76rem; font-weight: 600; opacity: 0.92; }
+.dif-interval {
+    font-size: 0.68rem;
+    font-weight: 500;
+    opacity: 0.78;
+    margin-top: 2px;
+}
+
+.study-footer-nav,
+.study-footer-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+#btn-modal-modo-estudio {
+    background: transparent;
+    border: 1px solid var(--border-light);
+    color: var(--text-muted);
+    padding: 5px 12px;
+    border-radius: var(--r-xl);
+    cursor: pointer;
+    font-size: 0.78em;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all var(--t-fast);
+}
+#btn-modal-modo-estudio:hover {
+    border-color: var(--accent);
+    color: var(--text-main);
+}
+#btn-ocultar.btn-study-hide {
+    min-height: 45px;
+    padding: 8px 15px;
+    background: color-mix(in srgb, var(--text-main) 3%, transparent);
+    border: 1px solid var(--border);
+}
+#btn-ocultar .btn-content {
+    flex-direction: row;
+    gap: 8px;
+}
+
+/* ── Proyectos mejorados (Sidebar + Dialog) ── */
+#lista-proyectos {
+    max-height: min(26vh, 180px);
+}
+.project-item {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px !important;
+}
+.project-item-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+}
+.project-item-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.project-item-name {
+    font-size: 0.88em;
+    font-weight: 600;
+    color: var(--text-main);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.project-item-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.72em;
+    color: var(--text-muted);
+}
+.project-item-tag {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.project-item-progress-track {
+    height: 3px;
+    width: 100%;
+    border-radius: 2px;
+    background: var(--surface-2);
+    overflow: hidden;
+}
+.project-item-progress-fill {
+    height: 100%;
+    background: var(--dynamic-color, var(--accent));
+    transition: width var(--t-base);
+}
+.project-item.is-archived { opacity: 0.55; }
+
+#project-dialog {
+    width: min(400px, calc(100% - 24px));
+    box-sizing: border-box;
+    padding: 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border-light);
+    background: var(--card-bg);
+    color: var(--text-main);
+}
+#project-dialog::backdrop { background: var(--overlay-bg); }
+#project-dialog form { display: grid; gap: 10px; }
+#project-dialog h2 { margin: 0 0 4px; font-size: 1.15rem; }
+#project-dialog label { margin: 4px 0 2px; }
+#project-dialog .project-dialog-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+#project-dialog input[type="color"] {
+    height: 38px;
+    padding: 3px;
+    cursor: pointer;
+}
+#project-dialog .sidebar-dialog-actions button {
+    padding: 8px 14px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border-light);
+    background: var(--surface-1);
+    color: var(--text-main);
+    cursor: pointer;
+}
+#project-dialog .sidebar-dialog-actions button[type="submit"] {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+    font-weight: 700;
+}
+
+/* ── Pomodoro Modal: filtros de tareas, contexto y píldora flotante ── */
+.pomo-context-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 4px 0 8px;
+    padding: 5px 10px;
+    border-radius: var(--r-xl);
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+.pomo-context-banner strong { color: var(--text-main); }
+.task-filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+.task-filter-pills {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.task-filter-pill {
+    padding: 4px 10px;
+    border-radius: var(--r-xl);
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-muted);
+    font-size: 0.74rem;
+    cursor: pointer;
+    transition: all var(--t-fast);
+}
+.task-filter-pill.active,
+.task-filter-pill:hover {
+    border-color: var(--accent);
+    color: var(--accent-text);
+    background: var(--accent-soft);
+}
+.task-filter-project {
+    width: auto;
+    min-width: 140px;
+    padding: 4px 8px;
+    font-size: 0.75rem;
+    background: var(--surface-1);
+}
+.task-form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 4px;
+}
+.task-item-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+}
+.task-badge {
+    font-size: 0.68rem;
+    padding: 1px 7px;
+    border-radius: var(--r-xl);
+    border: 1px solid color-mix(in srgb, var(--task-color, var(--accent)) 45%, transparent);
+    color: var(--text-muted);
+    background: color-mix(in srgb, var(--task-color, var(--accent)) 12%, transparent);
+}
+.task-actions-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+    opacity: 0.85;
+    transition: opacity var(--t-fast);
+}
+.task-item:hover .task-actions-row,
+.task-actions-row:focus-within { opacity: 1; }
+.task-actions-row button {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 1rem;
+    padding: 2px 4px;
+    color: var(--text-muted);
+}
+.task-actions-row button:hover { color: var(--text-main); }
+
+#floating-pomo-pill {
+    position: fixed;
+    top: max(12px, var(--safe-top));
+    right: 16px;
+    z-index: calc(var(--z-fullscreen) + 1);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: var(--r-xl);
+    background: var(--card-bg);
+    border: 1px solid var(--pomo-work);
+    box-shadow: var(--shadow-lg);
+    color: var(--text-main);
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+#floating-pomo-pill.hidden { display: none !important; }
+#floating-pomo-pill .pill-time {
+    font-family: 'Courier New', monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.5px;
+}
+#floating-pomo-pill button {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+}
+#floating-pomo-pill button:hover {
+    border-color: var(--accent);
+    color: var(--accent-text);
+}
+
+/* ── Dashboard header, Widget Manager y métricas legibles ── */
+.dashboard-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 6px 10px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+}
+.dashboard-toolbar-title {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.dashboard-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.dash-mini-btn {
+    background: var(--surface-1);
+    border: 1px solid var(--border-light);
+    color: var(--text-main);
+    border-radius: var(--r-sm);
+    padding: 4px 8px;
+    font-size: 0.74rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: border-color var(--t-fast), color var(--t-fast);
+}
+.dash-mini-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent-text);
+}
+.widget-hint-sub {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    margin: 4px 0 0;
+    line-height: 1.35;
+}
+.editable-metric {
+    cursor: pointer;
+    border-bottom: 1px dashed var(--border-light);
+    display: inline-block;
+    padding: 0 4px;
+    transition: color var(--t-fast), border-color var(--t-fast);
+}
+.editable-metric:hover {
+    color: var(--accent-text) !important;
+    border-bottom-color: var(--accent);
+}
+.stat-widget.widget-minimized#mini-pomo-widget > .stat-title {
+    display: block !important;
+}
+.wmp-row {
+    gap: 6px;
+}
+.wmp-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.wmp-move-btn {
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+.wmp-move-btn:hover:not(:disabled) {
+    color: var(--text-main);
+    border-color: var(--accent);
+}
+.wmp-move-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.wmp-footer-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+.wmp-footer-actions button { flex: 1; }
+#widget-manage-panel { z-index: var(--z-submodal); }
+
+/* ── Toast moderno con cierre y safe-area móvil ── */
+#toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    z-index: var(--z-toast);
+    pointer-events: none;
+    max-width: min(380px, calc(100vw - 24px));
+}
+.est-toast {
+    background: var(--surface-1);
+    color: var(--text-main);
+    border: 1px solid var(--border);
+    border-left-width: 4px;
+    padding: 11px 14px;
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-lg);
+    font-size: 0.88rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    opacity: 0;
+    transform: translateY(14px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    pointer-events: auto;
+}
+.est-toast.visible { opacity: 1; transform: translateY(0); }
+.est-toast-body { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.est-toast-msg { line-height: 1.4; overflow-wrap: anywhere; }
+.est-toast-close {
+    background: none;
+    border: 0;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 2px 4px;
+    font-size: 0.9rem;
+    flex-shrink: 0;
+}
+.est-toast-close:hover { color: var(--text-main); }
+
+/* ── Botones de acceso, Login Google, Pizarra, Horario, Examen CTA ── */
+#btn-login-google {
+    background: var(--surface-2) !important;
+    color: var(--text-main) !important;
+    border: 1px solid var(--border-light) !important;
+}
+#btn-login-google:hover {
+    border-color: var(--accent) !important;
+    background: var(--surface-3) !important;
+}
+#btn-guardarhorariodia {
+    background: var(--accent) !important;
+    color: var(--on-accent) !important;
+    border-radius: var(--r-sm);
+}
+#btn-limpiarpizarra {
+    background: var(--status-red) !important;
+    color: var(--on-status-red) !important;
+    border-color: var(--status-red) !important;
+}
+#pizarra-tools .pz-swatch.pz-swatch-active {
+    border-color: var(--accent) !important;
+    transform: scale(1.12);
+    box-shadow: 0 0 0 2px var(--card-bg), 0 0 0 4px var(--accent);
+}
+.pomo-eta-badge-icon {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent);
+    border-radius: 8px;
+    color: var(--on-accent);
+    flex-shrink: 0;
+}
+.exam-cta-primary {
+    background: var(--accent) !important;
+    color: var(--on-accent) !important;
+    border: 1px solid var(--accent) !important;
+    font-weight: 700 !important;
+}
+.exam-cta-primary:hover { filter: brightness(1.08); }
+.exam-cta-blue {
+    background: var(--status-blue) !important;
+    color: var(--on-status-blue) !important;
+    border: none !important;
+    font-weight: 700 !important;
+}
+.exam-cta-green {
+    background: var(--status-green) !important;
+    color: var(--on-status-green) !important;
+    border: none !important;
+    font-weight: 700 !important;
+}
+
+/* ── Examen: header & footer sticky para que Feynman no tape los botones ── */
+#examen-modal .exam-setup-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+}
+#examen-modal .exam-setup-header {
+    padding: clamp(14px, 3vw, 22px) clamp(16px, 4vw, 28px) 12px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+#examen-modal .exam-mode-selector {
+    padding: 12px clamp(16px, 4vw, 28px) 10px;
+    margin-bottom: 0;
+    flex-shrink: 0;
+}
+#examen-config .exam-setup-columns {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px clamp(16px, 4vw, 28px) 16px;
+    margin-bottom: 0;
+}
+#examen-modal .exam-setup-footer {
+    padding: 12px clamp(16px, 4vw, 28px) clamp(14px, 3vw, 20px);
+    border-top: 1px solid var(--border);
+    background: var(--card-bg);
+    flex-shrink: 0;
+}
+#quiz-pregunta .exam-question-progress {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin: 0 0 12px;
+}
+#quiz-pregunta .exam-progress-track {
+    flex: 1;
+    height: 6px;
+    background: var(--surface-2);
+    border-radius: var(--r-xl);
+    overflow: hidden;
+}
+#quiz-pregunta .exam-progress-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: width var(--t-base);
+}
+
+/* ── Editor con vista previa LaTeX y visor PDF en vista dividida ── */
+.editor-workspace-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+}
+.editor-workspace-grid.with-preview {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.editor-preview-box {
+    background: var(--bg-color);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    padding: 12px 14px;
+    min-height: 220px;
+    max-height: 360px;
+    overflow-y: auto;
+    line-height: 1.65;
+    color: var(--text-main);
+}
+.editor-preview-box.hidden { display: none; }
+.editor-toolbar-inline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 12px 0 6px;
+}
+
+@media (min-width: 1120px) {
+    .left-col.pdf-split-active {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        align-items: start;
+        gap: 18px;
+    }
+    .left-col.pdf-split-active > #study-card {
+        grid-column: 1;
+        margin: 0;
+    }
+    .left-col.pdf-split-active > .resource-dock {
+        grid-column: 1;
+    }
+    .left-col.pdf-split-active > #modulo-pdf {
+        grid-column: 2;
+        grid-row: 1 / span 3;
+        margin-top: 0;
+    }
+    .left-col.pdf-split-active #visor-pdf-container {
+        height: min(76dvh, 760px);
+    }
+}
+#visor-pdf-container {
+    resize: vertical;
+    overflow: hidden;
+    min-height: 320px;
+    max-height: 85dvh;
+}
+
+/* ── Botón de instalación PWA ── */
+.btn-pwa-install {
+    border: 1px dashed var(--accent) !important;
+    color: var(--accent-text) !important;
+}
+.btn-pwa-install[hidden] { display: none !important; }
+
+/* ── Responsive: Portátil estrecho, Tablet y Móvil ── */
+@media (max-width: 1150px) and (min-width: 951px) {
+    :root { --sidebar-w: 240px; }
+    .container { grid-template-columns: minmax(0, 1fr) 275px; gap: 18px; }
+}
+
+@media (max-width: 950px) {
+    #toast-container {
+        bottom: calc(var(--nav-height) + var(--safe-bottom) + 12px);
+        right: 12px;
+        left: 12px;
+        max-width: none;
+    }
+    #pizarra-controls {
+        bottom: calc(var(--nav-height) + var(--safe-bottom) + 14px) !important;
+        right: 12px !important;
+    }
+    .dif-buttons-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+    .editor-workspace-grid.with-preview { grid-template-columns: 1fr; }
+    #floating-pomo-pill { top: max(8px, var(--safe-top)); right: 8px; font-size: 0.78rem; padding: 5px 10px; }
+
+    /* Ajustes modal móvil */
+    .modal-content { width: min(96vw, 520px) !important; padding: 16px !important; }
+    #settings-colors-list { grid-template-columns: 1fr !important; }
+    .schedule-grid { grid-template-columns: repeat(2, 1fr); }
+    #tab-ia .setting-row { flex-direction: column; align-items: stretch !important; gap: 6px; }
+    #tab-ia .setting-row input,
+    #tab-ia .setting-row select { width: 100% !important; min-width: 0 !important; }
+    #tab-info ul { grid-template-columns: 1fr !important; }
+    #btn-cargar-modelos-openrouter { min-width: 0; width: 100%; }
+
+    /* Exam screens móvil */
+    #examen-flash, #examen-real, #examen-correccion, #examen-resultados {
+        box-sizing: border-box !important;
+        padding: 16px !important;
+    }
+    .exam-card-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 900px) {
+    /* Planificador de Exámenes responsive */
+    #examplanner-workspace .ep-header {
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px 10px;
+    }
+    #ep-body {
+        flex-direction: column;
+        overflow-y: auto;
+    }
+    #ep-sb {
+        width: 100%;
+        max-height: 32dvh;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+        overflow-y: auto;
+    }
+    #ep-main {
+        overflow: visible;
+        min-height: 55dvh;
+    }
+    .ep-dc { min-height: 54px; padding: 3px; font-size: 11px; }
+    .ep-academic fieldset { flex-direction: column; }
+    .ep-academic label { min-width: 0; }
+}
+
+@media (max-width: 520px) {
+    #project-dialog .project-dialog-row,
+    .task-form-grid { grid-template-columns: 1fr; }
+    .dif-buttons-row { grid-template-columns: 1fr; }
+    .fechas-form { grid-template-columns: 1fr; }
+}

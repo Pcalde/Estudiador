@@ -28,54 +28,13 @@ const UIFeynman = (() => {
         }
     }
 
-    function ponerEstilos() {
-        if (el('feynman-css')) return;
-        const style = document.createElement('style');
-        style.id = 'feynman-css';
-        style.textContent = `
-            #ex-feynman-config { margin-top:16px; padding:14px; border:1px solid var(--border-light,#444); border-radius:10px; background:rgba(255,255,255,.025); }
-            #ex-feynman-config h4 { color:var(--text-main,#eee); margin:0 0 10px; font-size:.85rem; }
-            #examen-feynman { display:none; background:var(--card-bg,#1e1e1e); border:1px solid var(--border-light,#444); border-radius:14px; padding:24px; max-width:760px; width:100%; box-sizing:border-box; margin:auto; color:var(--text-main,#eee); }
-            .fey-top { display:flex; justify-content:space-between; align-items:start; gap:14px; }
-            .fey-sub { color:var(--text-muted,#999); font-size:.8rem; }
-            .fey-title { font-size:1.18rem; line-height:1.5; margin:8px 0 15px; }
-            .fey-progress { height:11px; border-radius:8px; overflow:hidden; background:var(--surface-2,#333); }
-            .fey-progress > div { height:100%; background:var(--accent,#4caf50); transition:width .25s ease; }
-            .fey-progress-caption { display:flex; align-items:baseline; justify-content:space-between; margin:14px 0 6px; }
-            .fey-progress-caption strong { font-size:1.45rem; }
-            .fey-log { display:flex; flex-direction:column; gap:12px; max-height:345px; min-height:125px; overflow-y:auto; margin:15px 0; padding:4px; }
-            .fey-bubble { max-width:88%; padding:12px; border-radius:12px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
-            .fey-bubble.personaje { align-self:flex-start; background:var(--surface-2,#292929); border:1px solid var(--border-light,#444); }
-            .fey-bubble.estudiante { align-self:flex-end; background:rgba(76,175,80,.1); border:1px solid rgba(76,175,80,.35); }
-            .fey-bubble-label { font-size:.69rem; color:var(--text-muted,#999); font-weight:700; margin-bottom:6px; }
-            .fey-error { color:#ffb3ad; background:#60222240; padding:10px; border-radius:8px; font-size:.85rem; }
-            .fey-feedback { background:var(--surface-1,#222); border-left:3px solid var(--accent,#4caf50); padding:10px; margin:12px 0; font-size:.85rem; color:var(--text-main,#ccc); }
-            .fey-entry { width:100%; min-height:115px; resize:vertical; box-sizing:border-box; background:var(--surface-1,#171717); color:var(--text-main,#fff); border:1px solid var(--border-light,#444); border-radius:9px; padding:12px; font:inherit; }
-            .fey-actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:10px; }
-            .fey-btn { cursor:pointer; border-radius:8px; padding:10px 14px; border:1px solid var(--border-light,#444); background:var(--surface-2,#333); color:var(--text-main,#eee); }
-            .fey-btn.primary { background:var(--accent,#4caf50); color:#101010; border-color:transparent; font-weight:700; }
-            .fey-btn:disabled { opacity:.42; cursor:not-allowed; }
-            .fey-metas { margin-top:16px; border-top:1px solid var(--border-light,#444); padding-top:12px; }
-            .fey-meta { margin:9px 0; font-size:.79rem; }
-            .fey-meta-bar { height:5px; background:var(--surface-2,#333); margin-top:5px; border-radius:5px; overflow:hidden; }
-            .fey-meta-bar > span { display:block; background:var(--accent,#4caf50); height:100%; }
-            .fey-report-item { border:1px solid var(--border-light,#444); border-radius:8px; padding:12px; margin:10px 0; }
-            .fey-report-item summary { cursor:pointer; }
-            .fey-report-item li { margin:5px 0; }
-            .fey-status { font-size:.75rem; color:var(--text-muted,#999); }
-            .fey-memory { border-left:3px solid #e3a04b; padding:9px 11px; background:rgba(227,160,75,.07); border-radius:7px; font-size:.8rem; margin:10px 0; }
-            .fey-verify { font-weight:600; margin:10px 0; }
-            @media(max-width:520px){ #examen-feynman{padding:14px;} .fey-bubble{max-width:96%;} }
-        `;
-        document.head.appendChild(style);
-    }
+
 
     function montar() {
         if (montado) return;
         const modal = el('examen-modal');
         const config = el('examen-config');
         if (!modal || !config) return;
-        ponerEstilos();
         const bloque = nodo('section', 'fey-opciones');
         bloque.id = 'ex-feynman-config';
         const titulo = nodo('h4', '', '¿A quién quieres enseñárselo?');
@@ -247,9 +206,11 @@ const UIFeynman = (() => {
         const siguiente = boton(e.indice === e.total - 1 ? 'Finalizar sesión' : 'Siguiente concepto', 'siguiente');
         siguiente.disabled = e.ocupado;
         acciones.appendChild(siguiente);
-        const terminar = boton('Terminar ahora', 'terminar');
-        terminar.disabled = e.ocupado;
-        acciones.appendChild(terminar);
+        if (e.indice < e.total - 1) {
+            const terminar = boton('Terminar ahora', 'terminar');
+            terminar.disabled = e.ocupado;
+            acciones.appendChild(terminar);
+        }
         root.appendChild(acciones);
 
 
@@ -290,7 +251,49 @@ const UIFeynman = (() => {
         root.appendChild(acciones);
     }
 
+    function mostrarDemo() {
+        montar();
+        const root = el('examen-feynman');
+        if (!root) return;
+        const pid = leerPersonaje();
+        const perfil = (typeof FEYNMAN !== 'undefined' && FEYNMAN.PERSONAJES?.[pid]) || {
+            nombre: 'Abuelo',
+            bienvenida: 'Tengo curiosidad: ¿me lo explicas con palabras sencillas?'
+        };
+        const estadoDemo = {
+            indice: 0,
+            total: 1,
+            meta: 85,
+            maxTurnos: 8,
+            ocupado: false,
+            error: '',
+            personaje: perfil,
+            tarjeta: { Titulo: 'Demo: ¿Qué es una función inyectiva?' },
+            registro: {
+                cobertura: 55,
+                turnos: 1,
+                finalizada: false,
+                comprension: 'contrastando',
+                pendiente: '',
+                historial: [
+                    { rol: 'estudiante', texto: 'Es cuando cada valor de salida viene como máximo de una sola entrada.' },
+                    { rol: 'personaje', texto: 'Mmm, ¿y eso significa que dos elementos distintos de partida nunca pueden acabar en el mismo resultado?' }
+                ]
+            }
+        };
+        root.replaceChildren();
+        pintarDialogo(root, estadoDemo);
+        root.querySelectorAll('[data-fey-accion="enviar"], [data-fey-accion="siguiente"], [data-fey-accion="terminar"]')
+            .forEach(btn => {
+                btn.onclick = ev => {
+                    ev.stopPropagation();
+                    if (typeof Toast !== 'undefined') Toast.show('Vista de demostración Feynman. Configura tu API Key para sesiones reales.', 'info');
+                };
+            });
+        matematicas(root);
+    }
+
     function leerReto() { return document.querySelector('input[name="feynman-reto"]:checked')?.value || 'libre'; }
 
-    return { montar, actualizarConfiguracion, leerPersonaje, leerReto };
+    return { montar, actualizarConfiguracion, leerPersonaje, leerReto, mostrarDemo };
 })();

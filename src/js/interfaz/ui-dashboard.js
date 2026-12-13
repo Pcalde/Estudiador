@@ -79,27 +79,8 @@ const UIDashboard = (() => {
             }
         }
     }
-    // Añadir al namespace UI / UI_Dashboard
-    function updateProbabilidadAprobado(porcentaje) {
-        const labelElem = document.getElementById('dash-prob-aprobado-val');
-        const barraElem = document.getElementById('dash-prob-aprobado-bar'); // Opcional para barra visual
-        
-        if (!labelElem) return;
 
-        labelElem.innerText = `${porcentaje}%`;
-
-        // Lógica de colores semánticos (Rojo -> Naranja -> Verde)
-        let color = 'var(--text-color)';
-        if (porcentaje >= 80) color = '#4ade80'; // Verde (Listo para examen)
-        else if (porcentaje >= 50) color = '#facc15'; // Amarillo/Naranja (Estudiando)
-        else color = '#f87171'; // Rojo (Riesgo de suspenso)
-
-        labelElem.style.color = color;
-        if (barraElem) {
-            barraElem.style.width = `${porcentaje}%`;
-            barraElem.style.backgroundColor = color;
-        }
-    }
+    let _mcChartInstance = null;
 
     function updateCalendarHeatmap(bib, asigActual, fechas, viewDate) {
         const container = document.getElementById('calendar-heatmap');
@@ -218,9 +199,9 @@ const UIDashboard = (() => {
             }
 
             let tipLines = [formatDateForUI(dStr)];
-            if (done > 0)                       tipLines.push(`✓ ${done} repasadas`);
-            if (missed > 0)                     tipLines.push(`⚠ ${missed} pendientes`);
-            if (future > 0)                     tipLines.push(`📅 ${future} programadas`);
+            if (done > 0)                       tipLines.push(`Repasadas: ${done}`);
+            if (missed > 0)                     tipLines.push(`Pendientes: ${missed}`);
+            if (future > 0)                     tipLines.push(`Programadas: ${future}`);
             if (dVal === todayVal && done === 0) tipLines.push('Hoy · sin repasos aún');
 
             const eventos = eventMap[dStr] || [];
@@ -233,14 +214,14 @@ const UIDashboard = (() => {
                 if (tipo.weight === 'dominant') {
                     div.className    = 'heatmap-day';
                     div.style.background   = color;
-                    div.style.color        = '#fff';
+                    div.style.color        = 'var(--text-main)';
                     div.style.fontWeight   = 'bold';
                     div.style.boxShadow    = `0 0 8px ${color}99`;
                     div.style.outline      = `2px solid ${color}`;
                     div.style.outlineOffset = '-2px';
                 } else if (tipo.weight === 'strong') {
                     div.style.background = color;
-                    div.style.color      = '#fff';
+                    div.style.color      = 'var(--text-main)';
                     div.style.fontWeight = 'bold';
                     if      (estado === 'missed' || estado === 'mixed')      div.style.boxShadow = `inset 0 -4px 0 var(--status-red)`;
                     else if (estado === 'done'   || estado === 'today-done') div.style.boxShadow = `inset 0 -4px 0 var(--status-blue)`;
@@ -251,11 +232,19 @@ const UIDashboard = (() => {
                     dot.style.background = color;
                     div.appendChild(dot);
                 }
-                eventos.forEach(e => tipLines.push(`★ ${escapeHtml(e.nombre)}${e.asig ? ' · ' + escapeHtml(e.asig) : ''}`));
+                eventos.forEach(e => tipLines.push(`${e.nombre}${e.asig ? ' · ' + e.asig : ''}`));
             }
 
             div.setAttribute('data-tip', tipLines.join('\n'));
-            if (estado !== 'vacio' || eventos.length > 0) div.setAttribute('data-interactive', 'true');
+            if (estado !== 'vacio' || eventos.length > 0) {
+                div.setAttribute('data-interactive', 'true');
+                div.tabIndex = 0;
+                div.addEventListener('click', () => {
+                    const wasOpen = div.classList.contains('tip-open');
+                    container.querySelectorAll('.heatmap-day.tip-open').forEach(el => el.classList.remove('tip-open'));
+                    if (!wasOpen) div.classList.add('tip-open');
+                });
+            }
 
             fragment.appendChild(div);
         }
@@ -291,11 +280,12 @@ const UIDashboard = (() => {
 
         // 1. EJE Y (Ticks basados en la escala inversa para referencia visual)
         const yAxis = document.createElement('div');
-        yAxis.style.cssText = 'display:flex; flex-direction:column-reverse; justify-content:space-between; width:28px; color:var(--text-muted); font-size:0.65em; text-align:right; padding-bottom:18px; border-right:1px solid rgba(255,255,255,0.05);';
+        yAxis.style.cssText = 'display:flex; flex-direction:column-reverse; justify-content:space-between; width:28px; color:var(--text-muted); font-size:0.65em; text-align:right; padding-bottom:18px; border-right:1px solid color-mix(in srgb, var(--text-main) 5%, transparent);';
 
-        // Mostramos 3 puntos de referencia: 0, el punto medio visual (sqrt) y el máximo
+        // Mostramos referencias sin duplicar ticks (p. ej. 0, 0, 1)
         const midPoint = Math.round(Math.pow(sqrtMax / 2, 2));
-        [0, midPoint, Math.round(maxCount)].forEach(val => {
+        const tickVals = [...new Set([0, midPoint, Math.round(maxCount)])];
+        tickVals.forEach(val => {
             const span = document.createElement('span');
             span.innerText = escapeHtml(String(val));
             yAxis.appendChild(span);
@@ -307,11 +297,9 @@ const UIDashboard = (() => {
         chartArea.style.cssText = 'display:flex; flex:1; justify-content:space-around; align-items:flex-end; height:100%;';
 
         counts.forEach(c => {
-            // Calculamos la altura basada en la raíz cuadrada
-            const currentSqrt = Math.sqrt(c.count);
-            const percentage = (currentSqrt / sqrtMax) * 100;
-            
-            const barHeight = c.count > 0 ? `calc(${Math.min(percentage, 100)}% - 18px)` : '2px';
+            const currentSqrt = Math.sqrt(Math.max(0, c.count));
+            const percentage = Math.min(100, (currentSqrt / sqrtMax) * 100);
+            const barHeight = c.count > 0 ? `${Math.max(6, Math.round(percentage))}%` : '2px';
 
             let barColor = 'var(--border)';
             if (c.isToday) barColor = 'var(--accent)';
@@ -320,9 +308,11 @@ const UIDashboard = (() => {
 
             const col = document.createElement('div');
             col.style.cssText = 'display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; flex:1;';
-            
+
             col.innerHTML = `
-                <div title="${c.count} tarjetas" style="width:65%; height:${barHeight}; background:${barColor}; border-radius:3px 3px 0 0; transition:height 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); min-width:6px;"></div>
+                <div style="flex:1; width:100%; display:flex; align-items:flex-end; justify-content:center;">
+                    <div title="${c.count} tarjetas" style="width:65%; height:${barHeight}; background:${barColor}; border-radius:3px 3px 0 0; transition:height 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); min-width:6px;"></div>
+                </div>
                 <span style="height:18px; line-height:18px; font-size:0.7em; color:${c.isToday ? 'var(--accent)' : 'var(--text-muted)'}; font-weight:${c.isToday ? 'bold' : 'normal'}; text-transform:uppercase;">${escapeHtml(c.dayLabel)}</span>
             `;
             chartArea.appendChild(col);
@@ -346,11 +336,11 @@ const UIDashboard = (() => {
         const fmt = (v) => (Math.round((v || 0) * 10) / 10).toFixed(1);
         listEl.innerHTML = `
             <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
-                <span style="color:var(--text-muted);"><i class="fa-solid fa-seedling" style="color:var(--status-green)"></i> Nuevas (${escapeHtml(String(contadores.nuevas || 0))})</span>
+                <span style="color:var(--text-muted);"><i class="fa-solid fa-seedling" style="color:var(--status-green-text)"></i> Nuevas (${escapeHtml(String(contadores.nuevas || 0))})</span>
                 <span style="font-weight:bold;color:var(--text-main);">${fmt(deudaDesglose.nuevas)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
-                <span style="color:var(--text-muted);"><i class="fa-solid fa-book-open" style="color:var(--status-blue)"></i> Aprendizaje (${escapeHtml(String(contadores.learning || 0))})</span>
+                <span style="color:var(--text-muted);"><i class="fa-solid fa-book-open" style="color:var(--status-blue-text)"></i> Aprendizaje (${escapeHtml(String(contadores.learning || 0))})</span>
                 <span style="font-weight:bold;color:var(--text-main);">${fmt(deudaDesglose.learning)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
@@ -358,8 +348,8 @@ const UIDashboard = (() => {
                 <span style="font-weight:bold;color:var(--text-main);">${fmt(deudaDesglose.repasoNormal)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;">
-                <span style="color:var(--text-muted);"><i class="fa-solid fa-triangle-exclamation" style="color:var(--status-red)"></i> Críticas (${escapeHtml(String(contadores.criticas || 0))})</span>
-                <span style="font-weight:bold;color:var(--status-red);">${fmt(deudaDesglose.criticas)}</span>
+                <span style="color:var(--text-muted);"><i class="fa-solid fa-triangle-exclamation" style="color:var(--status-red-text)"></i> Críticas (${escapeHtml(String(contadores.criticas || 0))})</span>
+                <span style="font-weight:bold;color:var(--status-red-text);">${fmt(deudaDesglose.criticas)}</span>
             </div>`;
     }
 
@@ -384,6 +374,7 @@ const UIDashboard = (() => {
         if (curvaOlvidoChartInstance) curvaOlvidoChartInstance.destroy();
 
         curvaOlvidoChartInstance = new Chart(ctx, {
+                plugins: [themeChartPlugin],
             type: 'scatter',
             data: {
                 datasets: [
@@ -391,7 +382,7 @@ const UIDashboard = (() => {
                         type: 'line',
                         label: 'Teórica R(τ)',
                         data: datosValidos.map(d => ({ x: d.tau, y: d.retencionTeorica })),
-                        borderColor: 'rgba(76, 175, 80, 0.8)',
+                        themeBorder: '--status-green',
                         borderWidth: 2,
                         fill: false,
                         tension: 0.4,
@@ -401,7 +392,7 @@ const UIDashboard = (() => {
                         type: 'scatter',
                         label: 'Empírica (Tus aciertos)',
                         data: datosValidos.map(d => ({ x: d.tau, y: d.retencionReal })),
-                        backgroundColor: 'rgba(33, 150, 243, 1)',
+                        themeBackground: '--status-blue',
                         pointRadius: 5
                     }
                 ]
@@ -410,11 +401,11 @@ const UIDashboard = (() => {
                 responsive: true,
                 maintainAspectRatio: false,
                 scales: {
-                    x: { title: { display: true, text: 'Tiempo Normalizado (τ)', color: '#666' }, min: 0 },
-                    y: { title: { display: true, text: 'Retención (R)', color: '#666' }, min: 0, max: 1.05 }
+                    x: { title: { display: true, text: 'Tiempo Normalizado (τ)', color: themeColor('--text-muted') }, min: 0 },
+                    y: { title: { display: true, text: 'Retención (R)', color: themeColor('--text-muted') }, min: 0, max: 1.05 }
                 },
                 plugins: {
-                    legend: { labels: { color: '#aaa', boxWidth: 12 } }
+                    legend: { labels: { color: themeColor('--text-muted'), boxWidth: 12 } }
                 }
             }
         });
@@ -551,7 +542,7 @@ const UIDashboard = (() => {
                 <div style="width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative;">
                     ${val > 0 && viewMode === '7d' ? `<span style="font-size:0.7em;margin-bottom:2px;font-weight:bold;color:${numColor};">${val}</span>` : ''}
                     <div style="width:${viewMode === '28d' ? '80' : '60'}%;height:${Math.max(h, 2)}%;background:${barColor};border-radius:3px 3px 0 0;transition:height 0.5s;z-index:2;min-height:4px;"></div>
-                    <div style="position:absolute;bottom:${goalH}%;width:100%;height:1px;border-top:1px dashed rgba(255,255,255,0.2);z-index:1;pointer-events:none;"></div>
+                    <div style="position:absolute;bottom:${goalH}%;width:100%;height:1px;border-top:1px dashed color-mix(in srgb, var(--text-main) 20%, transparent);z-index:1;pointer-events:none;"></div>
                 </div>
                 <span style="font-size:${viewMode === '28d' ? '0.45' : '0.6'}em;margin-top:4px;color:${isToday ? 'var(--text-main)' : 'var(--text-muted)'};font-weight:${isToday ? 'bold' : 'normal'}">${dayLabel}</span>
             `;
@@ -585,10 +576,7 @@ const UIDashboard = (() => {
             const val       = horaHistory[h] || 0;
             if (val > bestVal) { bestVal = val; bestHora = h; }
             const intensity = val / maxVal;
-            const r         = Math.round(25 + intensity * 25);
-            const g         = Math.round(166 * intensity);
-            const b         = Math.round(147 * intensity);
-            const bg        = val === 0 ? 'var(--menu-color)' : `rgb(${r},${g},${b})`;
+            const bg = val === 0 ? 'var(--menu-color)' : `color-mix(in srgb, var(--accent) ${Math.round(15+intensity*85)}%, var(--menu-color))`;
 
             const cell = document.createElement('div');
             cell.className = 'hora-cell';
@@ -602,7 +590,7 @@ const UIDashboard = (() => {
 
         if (bestEl) {
             if (bestHora >= 0 && bestVal > 0) {
-                bestEl.innerHTML = `<i class="fa-solid fa-rotate" style="color:#e09f12;"></i> Mejor hora: ${String(bestHora).padStart(2,'0')}:00 (${bestVal} pomos)`;
+                bestEl.innerHTML = `<i class="fa-solid fa-rotate" style="color:var(--status-yellow-text);"></i> Mejor hora: ${String(bestHora).padStart(2,'0')}:00 (${bestVal} pomos)`;
             } else {
                 bestEl.innerText = 'Sin datos aún';
             }
@@ -676,7 +664,7 @@ const UIDashboard = (() => {
                 gradientParts.push(`${color} ${currentDeg}deg ${currentDeg + deg}deg`);
                 currentDeg      += deg;
                 remainingToPaint -= take;
-                breakdownHTML   += `<div><span style="color:${color};"><i class='fa-regular fa-circle-dot'></i></span> ${asigActual}: <strong>${countSpecific}</strong></div>`;
+                breakdownHTML   += `<div><span style="color:${color};"><i class='fa-regular fa-circle-dot'></i></span> ${escapeHtml(asigActual)}: <strong>${countSpecific}</strong></div>`;
             }
 
             if (remainingToPaint > 0) {
@@ -691,7 +679,7 @@ const UIDashboard = (() => {
                             gradientParts.push(`${color} ${currentDeg}deg ${currentDeg + deg}deg`);
                             currentDeg      += deg;
                             remainingToPaint -= take;
-                            breakdownHTML   += `<div><span style="color:${color};"><i class='fa-regular fa-circle-dot'></i></span> ${asig}: <strong>${val}</strong></div>`;
+                            breakdownHTML   += `<div><span style="color:${color};"><i class='fa-regular fa-circle-dot'></i></span> ${escapeHtml(asig)}: <strong>${val}</strong></div>`;
                         }
                     }
                 });
@@ -703,11 +691,11 @@ const UIDashboard = (() => {
                 doneElem.onclick   = (typeof editarProgresoManual === 'function') ? editarProgresoManual : null;
             }
 
-            if (doneContextual < localGoal) gradientParts.push(`#333 ${currentDeg}deg 360deg`);
+            if (doneContextual < localGoal) gradientParts.push(`var(--surface-2) ${currentDeg}deg 360deg`);
 
             const donut = document.getElementById('daily-donut');
             const bdDiv = document.getElementById('today-breakdown');
-            if (donut) donut.style.background = doneContextual > 0 ? `conic-gradient(${gradientParts.join(', ')})` : 'conic-gradient(#333 0% 100%)';
+            if (donut) donut.style.background = doneContextual > 0 ? `conic-gradient(${gradientParts.join(', ')})` : 'conic-gradient(var(--surface-2) 0% 100%)';
             if (bdDiv) bdDiv.innerHTML = breakdownHTML || "<span style='opacity:0.5;font-size:0.8em'>Sin actividad relevante</span>";
 
             const pctEl = document.getElementById('daily-progress-text');
@@ -797,18 +785,18 @@ const UIDashboard = (() => {
 
     function _renderEstructuraModal(titulo, icono, cuerpoHtml, footerHtml) {
         return `
-        <div style="background:var(--card-bg); border:1px solid #444; border-radius:10px; width:95%; max-width:600px; max-height:88vh; display:flex; flex-direction:column; overflow:hidden; margin:auto; box-shadow: 0 10px 40px rgba(0,0,0,0.8);">
-            <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid #333; flex-shrink:0;">
+        <div style="background:var(--card-bg); border:1px solid var(--border-light); border-radius:10px; width:95%; max-width:600px; max-height:88vh; display:flex; flex-direction:column; overflow:hidden; margin:auto; box-shadow: 0 10px 40px color-mix(in srgb, var(--shadow-color) 80%, transparent);">
+            <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--border); flex-shrink:0;">
                 <h3 style="margin:0; font-size:1em; color:var(--text-main);">
-                    <i class="${icono}" style="color:var(--accent); margin-right:8px;"></i>${titulo}
+                    <i class="${icono}" style="color:var(--accent-text); margin-right:8px;"></i>${titulo}
                 </h3>
-                <button onclick="window.cerrarModalMonteCarlo()" style="background:rgba(255,82,82,0.15); border:1px solid rgba(255,82,82,0.5); color:#ff5252; border-radius:6px; width:28px; height:28px; cursor:pointer; font-size:1em; display:flex; align-items:center; justify-content:center; flex-shrink:0; line-height:1; transition: 0.2s;">✕</button>
+                <button onclick="window.cerrarModalMonteCarlo()" style="background:color-mix(in srgb, var(--status-red) 15%, transparent); border:1px solid color-mix(in srgb, var(--status-red) 50%, transparent); color:var(--status-red-text); border-radius:6px; width:28px; height:28px; cursor:pointer; font-size:1em; display:flex; align-items:center; justify-content:center; flex-shrink:0; line-height:1; transition: 0.2s;">✕</button>
             </div>
             <div id="mc-modal-body" style="overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:12px;">
                 ${cuerpoHtml}
             </div>
             ${footerHtml ? `
-            <div id="mc-modal-footer" style="display:flex; justify-content:flex-end; align-items:center; padding:10px 16px; border-top:1px solid #333; flex-shrink:0;">
+            <div id="mc-modal-footer" style="display:flex; justify-content:flex-end; align-items:center; padding:10px 16px; border-top:1px solid var(--border); flex-shrink:0;">
                 ${footerHtml}
             </div>` : ''}
         </div>
@@ -831,6 +819,18 @@ const UIDashboard = (() => {
             return;
         }
 
+        if (res.error) {
+            contenedor.innerHTML = `
+                <div style="font-size:0.82rem; color:var(--status-red-text); text-align:center;">
+                    ${escapeHtml(res.msg || 'Conflicto en la configuración de simulación')}
+                </div>
+                <button onclick="window.abrirModalMonteCarlo('config')" class="btn-modern btn-muted" style="margin-top: 10px; width: 100%; justify-content: center; font-weight: bold;">
+                    <i class="fa-solid fa-sliders"></i> Reconfigurar reglas
+                </button>
+            `;
+            return;
+        }
+
         let color = res.probabilidad >= 80 ? 'var(--status-green)' : (res.probabilidad >= 50 ? 'var(--status-blue)' : 'var(--status-red)');
         
         let trendHtml = '';
@@ -838,8 +838,8 @@ const UIDashboard = (() => {
             const current = history[history.length - 1].prob;
             const previous = history[history.length - 2].prob;
             const delta = current - previous;
-            if (delta <= -2.0) trendHtml = `<span style="color:var(--status-red); font-size:0.8em; margin-left:6px;" title="Derivada negativa (Riesgo)"><i class="fa-solid fa-arrow-trend-down"></i> ${delta.toFixed(1)}%</span>`;
-            else if (delta >= 2.0) trendHtml = `<span style="color:var(--status-green); font-size:0.8em; margin-left:6px;" title="Derivada positiva (Convergencia)"><i class="fa-solid fa-arrow-trend-up"></i> +${delta.toFixed(1)}%</span>`;
+            if (delta <= -2.0) trendHtml = `<span style="color:var(--status-red-text); font-size:0.8em; margin-left:6px;" title="Derivada negativa (Riesgo)"><i class="fa-solid fa-arrow-trend-down"></i> ${delta.toFixed(1)}%</span>`;
+            else if (delta >= 2.0) trendHtml = `<span style="color:var(--status-green-text); font-size:0.8em; margin-left:6px;" title="Derivada positiva (Convergencia)"><i class="fa-solid fa-arrow-trend-up"></i> +${delta.toFixed(1)}%</span>`;
             else trendHtml = `<span style="color:var(--text-muted); font-size:0.8em; margin-left:6px;" title="Estable"><i class="fa-solid fa-arrow-right"></i></span>`;
         }
         
@@ -868,9 +868,9 @@ const UIDashboard = (() => {
 
         bodyContainer.innerHTML = `
             <div style="text-align: center; padding: 30px 10px;" id="mc-loading-area">
-                <i class="fa-solid fa-circle-notch fa-spin" style="font-size: 2.5rem; color: var(--accent); margin-bottom: 15px;"></i>
+                <i class="fa-solid fa-circle-notch fa-spin" style="font-size: 2.5rem; color:var(--accent-text); margin-bottom: 15px;"></i>
                 <p style="margin: 10px 0; font-weight:bold; color:var(--text-main);" id="mc-progress-title">Procesando simulación base...</p>
-                <div style="width: 100%; background: #222; height: 6px; border-radius: 3px; overflow: hidden; margin-top: 15px; display:none;" id="mc-progress-bar-wrapper">
+                <div style="width: 100%; background: var(--card-bg); height: 6px; border-radius: 3px; overflow: hidden; margin-top: 15px; display:none;" id="mc-progress-bar-wrapper">
                     <div id="mc-progress-bar-fill" style="width: 0%; height: 100%; background: var(--accent); transition: width 0.1s linear;"></div>
                 </div>
                 <p style="font-size: 0.8em; color: var(--text-muted); margin-top: 8px;" id="mc-progress-subtitle">Aplicando restricciones y fechas.</p>
@@ -912,24 +912,23 @@ const UIDashboard = (() => {
 
     // 2. Bifurcación: mostrar resultados si existen y modo es 'ver'
     if (modo === 'ver' && res) {
-        const inyectarTarjetaCache = (idTarjeta) => {
-            const tarjetasTotales = State.get('biblioteca')[asigActual] || [];
-            const tarjetaOriginal = tarjetasTotales.find(t => t.id === idTarjeta);
-            if (!tarjetaOriginal) return;
-            
-            State.batch(() => {
-                let cola = State.get('colaEstudio') || [];
-                cola = [tarjetaOriginal, ...cola.filter(t => t.id !== idTarjeta)];
-                State.set('colaEstudio', cola);
-                State.set('indiceNavegacion', 0);
-                State.set('conceptoActual', structuredClone(tarjetaOriginal));
-            });
-            
+        const inyectarMazoCritico = (listaCritica) => {
+            if (!listaCritica || listaCritica.length === 0) {
+                if (typeof Toast !== 'undefined') Toast.show('No hay conceptos críticos identificados.', 'warning');
+                return;
+            }
+            if (typeof window.setModoEstudio === 'function') {
+                window.setModoEstudio('montecarlo');
+                const radio = document.getElementById('check-modo-montecarlo');
+                if (radio) radio.checked = true;
+                const label = document.getElementById('label-modo-estudio');
+                if (label) label.innerText = 'Máx. Utilidad';
+            }
             cerrarModalMonteCarlo();
-            if (typeof Toast !== 'undefined') Toast.show(`Añadida al estudio: ${tarjetaOriginal.Titulo}`, 'success');
+            if (typeof Toast !== 'undefined') Toast.show(`Aislados ${listaCritica.length} conceptos críticos.`, 'success');
         };
 
-        renderResultadosMonteCarlo(res, res.top5 || null, inyectarTarjetaCache);
+        renderResultadosMonteCarlo(res, res.top5 || null, inyectarMazoCritico);
         return;
     }
 
@@ -945,46 +944,46 @@ const UIDashboard = (() => {
     const tipos = Array.from(tiposSet).sort();
 
     let cuerpo = `
-        <p style="font-size:0.85em; color:#bbb; margin-top:0;">Configura las reglas del examen y focaliza la predicción en el tiempo.</p>
+        <p style="font-size:0.85em; color:var(--text-explicacion);; margin-top:0;">Configura las reglas del examen y focaliza la predicción en el tiempo.</p>
         
-        <div style="background:#1a1a1a; border:1px solid #2a2a2a; border-radius:6px; padding:10px; margin-bottom:5px;">
+        <div style="background:var(--card-bg); border:1px solid var(--border); border-radius:6px; padding:10px; margin-bottom:5px;">
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
                 <div style="display:flex; flex-direction:column; gap:3px;">
-                    <label style="font-size:0.7em; color:#888;">Nota Máxima</label>
+                    <label style="font-size:0.7em; color:var(--text-muted);">Nota Máxima</label>
                     <input type="number" id="mc-nota-max" value="10.0" step="0.5" class="input-glass" style="width:100%; font-size:0.8em; padding:5px;">
                 </div>
                 <div style="display:flex; flex-direction:column; gap:3px;">
-                    <label style="font-size:0.7em; color:#888;">Corte Aprobado</label>
+                    <label style="font-size:0.7em; color:var(--text-muted);">Corte Aprobado</label>
                     <input type="number" id="mc-nota-obj" value="5.0" class="input-glass" style="width:100%; font-size:0.8em; padding:5px;">
                 </div>
                 <div style="display:flex; flex-direction:column; gap:3px;">
-                    <label style="font-size:0.7em; color:#888;">Límite Preguntas</label>
+                    <label style="font-size:0.7em; color:var(--text-muted);">Límite Preguntas</label>
                     <input type="number" id="mc-max-preguntas" value="10" class="input-glass" style="width:100%; font-size:0.8em; padding:5px;">
                 </div>
                 <div style="display:flex; flex-direction:column; gap:3px;">
-                    <label style="font-size:0.7em; color:#888;">Pts/Tarjeta Máx.</label>
+                    <label style="font-size:0.7em; color:var(--text-muted);">Pts/Tarjeta Máx.</label>
                     <input type="number" id="mc-max-peso" value="3.0" step="0.25" class="input-glass" style="width:100%; font-size:0.8em; padding:5px;">
                 </div>
             </div>
         </div>
 
-        <div style="background:#1a1a1a; border:1px solid #2a2a2a; border-radius:6px; padding:10px; margin-bottom:5px;">
+        <div style="background:var(--card-bg); border:1px solid var(--border); border-radius:6px; padding:10px; margin-bottom:5px;">
             <div style="display:flex; flex-direction:column; gap:8px;">
                 <div style="display:flex; flex-direction:column; gap:3px;">
-                    <label style="font-size:0.7em; color:#888;">Rango de Temas a Evaluar (Ej: 1,2,4-7)</label>
+                    <label style="font-size:0.7em; color:var(--text-muted);">Rango de Temas a Evaluar (Ej: 1,2,4-7)</label>
                     <input type="text" id="mc-filtro-tema-input" class="input-glass" placeholder="Vacío = toda la asignatura" style="width:100%; font-size:0.8em; padding:5px;">
                 </div>
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
                     <div style="display:flex; flex-direction:column; gap:3px;">
-                        <label style="font-size:0.7em; color:#888;">Fecha del Examen</label>
+                        <label style="font-size:0.7em; color:var(--text-muted);">Fecha del Examen</label>
                         <input type="date" id="mc-fecha-examen" class="input-glass" style="width:100%; font-size:0.8em; padding:5px;">
                     </div>
                     <div style="display:flex; flex-direction:column; gap:3px;">
-                        <label style="font-size:0.7em; color:#888;">Simulaciones Base</label>
+                        <label style="font-size:0.7em; color:var(--text-muted);">Simulaciones Base</label>
                         <input type="number" id="mc-simulaciones" value="3000" step="500" class="input-glass" style="width:100%; font-size:0.8em; padding:5px;">
                     </div>
                     <div style="display:flex; flex-direction:column; gap:3px;">
-                        <label style="font-size:0.7em; color:#888;">Perfil de Ansiedad (Estrés)</label>
+                        <label style="font-size:0.7em; color:var(--text-muted);">Perfil de Ansiedad (Estrés)</label>
                         <select id="mc-ansiedad" class="input-glass" style="width:100%; font-size:0.8em; padding:5px;">
                             <option value="baja">Baja (Mínimo impacto)</option>
                             <option value="media" selected>Media (Ruido estándar)</option>
@@ -992,7 +991,7 @@ const UIDashboard = (() => {
                         </select>
                     </div>
                     <div style="display:flex; flex-direction:column; gap:3px; justify-content:flex-end;">
-                        <label style="display:flex; align-items:center; gap:5px; font-size:0.75em; color:#ccc; cursor:pointer;">
+                        <label style="display:flex; align-items:center; gap:5px; font-size:0.75em; color:var(--text-main); cursor:pointer;">
                             <input type="checkbox" id="mc-decaimiento" checked> Decaimiento sin repasos
                         </label>
                     </div>
@@ -1000,10 +999,10 @@ const UIDashboard = (() => {
             </div>
         </div>
 
-        <div style="background:#1a1a1a; border:1px solid #2a2a2a; border-radius:6px; padding:10px;">
+        <div style="background:var(--card-bg); border:1px solid var(--border); border-radius:6px; padding:10px;">
             <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
-                <i class="fa-solid fa-layer-group" style="color:var(--accent); font-size:0.9em;"></i>
-                <span style="font-size:0.85em; color:#ccc; font-weight:bold;">Distribución de preguntas</span>
+                <i class="fa-solid fa-layer-group" style="color:var(--accent-text); font-size:0.9em;"></i>
+                <span style="font-size:0.85em; color:var(--text-main); font-weight:bold;">Distribución de preguntas</span>
             </div>
             <div style="max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
     `;
@@ -1011,35 +1010,35 @@ const UIDashboard = (() => {
     tipos.forEach(t => {
         const tagColor = _generarColorPorTag(t);
         cuerpo += `
-            <div class="mc-regla-row" data-tipo="${_escapeHtml(t)}" data-excluido="false" style="display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:6px; background:#111; border:1px solid #333;">
+            <div class="mc-regla-row" data-tipo="${_escapeHtml(t)}" data-excluido="false" style="display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:6px; background:var(--bg-color); border:1px solid var(--border);">
                 <button class="mc-btn-exclude" onclick="window.toggleExcludeMC(this)" style="background:transparent; border:none; color:${tagColor}; cursor:pointer; font-size:1.1em; width:24px; display:flex; justify-content:center; transition:0.2s;" title="En la bolsa">
                     <i class="fa-solid fa-check-circle"></i>
                 </button>
-                <span style="font-size:0.8em; color:#ccc; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:bold;">${_escapeHtml(t)}</span>
+                <span style="font-size:0.8em; color:var(--text-main); flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:bold;">${_escapeHtml(t)}</span>
                 <input type="number" class="mc-total input-glass" placeholder="Pts total" step="0.25" min="0.25" style="width:75px; font-size:0.75em; padding:4px;">
                 <input type="number" class="mc-valor input-glass" placeholder="Peso c/u" step="0.25" min="0.25" style="width:75px; font-size:0.75em; padding:4px;">
             </div>
         `;
     });
     
-    if (tipos.length === 0) cuerpo += `<p style="color:#888; font-size:0.75em;">No tienes tarjetas con apartado asignado.</p>`;
+    if (tipos.length === 0) cuerpo += `<p style="color:var(--text-muted); font-size:0.75em;">No tienes tarjetas con apartado asignado.</p>`;
     
     cuerpo += `
             </div>
         </div>
-        <div style="background:#1a1a1a; border:1px solid #2a2a2a; border-radius:6px; padding:12px; margin-top:5px; display:flex; flex-direction:column; gap:12px;">
+        <div style="background:var(--card-bg); border:1px solid var(--border); border-radius:6px; padding:12px; margin-top:5px; display:flex; flex-direction:column; gap:12px;">
             <div style="display:flex; align-items:center; gap:12px;">
-                <button id="mc-btn-estrategia" onclick="window.toggleEstrategiaMC(this)" data-activo="true" style="background:transparent; border:none; color:var(--status-green); cursor:pointer; font-size:1.5em; display:flex; align-items:center; justify-content:center; transition:0.2s;" title="Activar/Desactivar">
+                <button id="mc-btn-estrategia" onclick="window.toggleEstrategiaMC(this)" data-activo="true" style="background:transparent; border:none; color:var(--status-green-text); cursor:pointer; font-size:1.5em; display:flex; align-items:center; justify-content:center; transition:0.2s;" title="Activar/Desactivar">
                     <i class="fa-solid fa-lightbulb"></i>
                 </button>
                 <div>
                     <strong style="font-size: 0.95em; color:var(--text-main);">Calcular Estrategia Óptima</strong>
-                    <span style="display:block; font-size:0.8em; color:#888; margin-top:2px;">Analiza el retorno marginal (ΔE) de cada concepto.</span>
+                    <span style="display:block; font-size:0.8em; color:var(--text-muted); margin-top:2px;">Analiza el retorno marginal (ΔE) de cada concepto.</span>
                 </div>
             </div>
             <div id="mc-estrategia-filtros" style="display:flex; align-items:center; gap:10px; margin-left: 36px;">
-                <i class="fa-solid fa-arrow-turn-up fa-rotate-90" style="color:#444;"></i>
-                <select id="mc-estrategia-tipo" class="input-glass" style="flex:1; font-size:0.85em; padding:6px; border:1px solid #444; border-radius:4px; background:#111; color:#eee;">
+                <i class="fa-solid fa-arrow-turn-up fa-rotate-90" style="color:var(--text-subtle);"></i>
+                <select id="mc-estrategia-tipo" class="input-glass" style="flex:1; font-size:0.85em; padding:6px; border:1px solid var(--border-light); border-radius:4px; background:var(--bg-color); color:var(--text-main);">
                     <option value="">Evaluar todos los tipos</option>
                     ${tipos.map(t => `<option value="${_escapeHtml(t)}">Solo ${_escapeHtml(t)}</option>`).join('')}
                 </select>
@@ -1048,7 +1047,7 @@ const UIDashboard = (() => {
     `;
 
     const footer = `
-        <button onclick="window.lanzarSimulacionDesdeUI()" style="background:rgba(143, 47, 162,0.15); border:1px solid #AE39C6; color:#AE39C6; font-size:0.9em; cursor:pointer; padding:8px 16px; border-radius:6px; font-weight:bold; display:flex; align-items:center; gap:8px;">
+        <button onclick="window.lanzarSimulacionDesdeUI()" style="background:color-mix(in srgb, var(--accent) 15%, transparent); border:1px solid var(--accent); color:var(--accent-text); font-size:0.9em; cursor:pointer; padding:8px 16px; border-radius:6px; font-weight:bold; display:flex; align-items:center; gap:8px;">
             <i class="fa-solid fa-bolt"></i> Ejecutar Análisis
         </button>
     `;
@@ -1101,20 +1100,24 @@ const UIDashboard = (() => {
         if (!modalOverlay) return;
 
         if (resBase.error) {
-            const errHTML = `<div style="color:#f44336; text-align:center; padding:20px;">${resBase.msg}</div>`;
-            modalOverlay.innerHTML = _renderEstructuraModal("Conflicto de Reglas", "fa-solid fa-bug", errHTML, "");
+            const errHTML = `<div style="color:var(--status-red-text); text-align:center; padding:20px;">${escapeHtml(resBase.msg || 'Error en simulación')}</div>`;
+            const footerErr = `
+                <button onclick="window.abrirModalMonteCarlo('config')" class="btn-glass" style="font-size:0.85em; padding:8px 14px; cursor:pointer;">
+                    <i class="fa-solid fa-rotate-left"></i> Reconfigurar
+                </button>`;
+            modalOverlay.innerHTML = _renderEstructuraModal("Conflicto de Reglas", "fa-solid fa-bug", errHTML, footerErr);
             return;
         }
 
         let cuerpo = `
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:15px;">
-                <div style="background:rgba(255,255,255,0.05); border-radius:8px; padding:12px; text-align:center;">
-                    <div style="font-size:0.7em; color:#888; text-transform:uppercase; font-weight:bold;">Media Esperada</div>
-                    <div style="font-size:1.6em; font-weight:bold; color:var(--accent);">${resBase.notaMedia} <span style="font-size:0.5em; color:#666;">/ ${resBase.notaMaxima}</span></div>
+                <div style="background:color-mix(in srgb, var(--text-main) 5%, transparent); border-radius:8px; padding:12px; text-align:center;">
+                    <div style="font-size:0.7em; color:var(--text-muted); text-transform:uppercase; font-weight:bold;">Media Esperada</div>
+                    <div style="font-size:1.6em; font-weight:bold; color:var(--accent-text);">${resBase.notaMedia} <span style="font-size:0.5em; color:var(--text-muted);">/ ${resBase.notaMaxima}</span></div>
                 </div>
-                <div style="background:rgba(255,255,255,0.05); border-radius:8px; padding:12px; text-align:center;">
-                    <div style="font-size:0.7em; color:#888; text-transform:uppercase; font-weight:bold;">Riesgo (Varianza)</div>
-                    <div style="font-size:1.6em; font-weight:bold; color:#facc15;">± ${resBase.desviacion}</div>
+                <div style="background:color-mix(in srgb, var(--text-main) 5%, transparent); border-radius:8px; padding:12px; text-align:center;">
+                    <div style="font-size:0.7em; color:var(--text-muted); text-transform:uppercase; font-weight:bold;">Riesgo (Varianza)</div>
+                    <div style="font-size:1.6em; font-weight:bold; color:var(--status-yellow-text);">± ${resBase.desviacion}</div>
                 </div>
             </div>
 
@@ -1124,31 +1127,31 @@ const UIDashboard = (() => {
 
             <div id="mc-estrategia-seccion">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                    <h4 style="margin:0; font-size:0.9em; color:var(--text-main);"><i class="fa-solid fa-bullseye" style="color:var(--status-blue)"></i> Conceptos Críticos (Top 5)</h4>
+                    <h4 style="margin:0; font-size:0.9em; color:var(--text-main);"><i class="fa-solid fa-bullseye" style="color:var(--status-blue-text)"></i> Conceptos Críticos (Top 5)</h4>
                     ${resBase.tarjetasCriticas && resBase.tarjetasCriticas.length > 0 ? 
-                        `<button id="mc-btn-mazo" class="btn-glass" style="font-size:0.75em; padding:4px 8px; color:var(--status-green); border-color:var(--status-green);">
+                        `<button id="mc-btn-mazo" class="btn-glass" style="font-size:0.75em; padding:4px 8px; color:var(--status-green-text); border-color:var(--status-green);">
                             <i class="fa-solid fa-play"></i> Estudiar Críticos (${resBase.tarjetasCriticas.length})
                         </button>` : ''}
                 </div>
                 <div id="mc-top5-container" style="display:flex; flex-direction:column; gap:6px; margin-bottom: 20px;"></div>
             </div>
             
-            <h4 style="margin:0 0 10px 0; font-size:0.9em; color:var(--text-main);"><i class="fa-solid fa-magnifying-glass-chart" style="color:var(--accent)"></i> Auditoría Estocástica</h4>
+            <h4 style="margin:0 0 10px 0; font-size:0.9em; color:var(--text-main);"><i class="fa-solid fa-magnifying-glass-chart" style="color:var(--accent-text)"></i> Auditoría Estocástica</h4>
             <div style="display: flex; flex-direction: column; gap: 8px;">
         `;
 
         resBase.ejemplos.forEach(ex => {
-            const color = ex.aprobado ? '#4caf50' : '#f44336';
+            const color = ex.aprobado ? 'var(--status-green)' : 'var(--status-red)';
             cuerpo += `
-                <div style="background:rgba(255,255,255,0.02); border:1px solid ${color}40; border-radius:6px; padding:10px; border-left: 4px solid ${color};">
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 5px;">
+                <div style="background:color-mix(in srgb, var(--text-main) 2%, transparent); border:1px solid color-mix(in srgb, ${color} 25%, transparent); border-radius:6px; padding:10px; border-left: 4px solid ${color};">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 8px; border-bottom: 1px solid color-mix(in srgb, var(--text-main) 5%, transparent); padding-bottom: 5px;">
                         <strong style="font-size:0.85em;">Examen Virtual #${ex.id}</strong>
                         <span style="color: ${color}; font-weight: bold; font-size:0.85em;">Nota: ${ex.nota}</span>
                     </div>
-                    <div style="font-size: 0.78em; color: #bbb; max-height: 120px; overflow-y: auto; padding-right:5px;">
+                    <div style="font-size: 0.78em; color: var(--text-explicacion);; max-height: 120px; overflow-y: auto; padding-right:5px;">
             `;
             ex.detalles.forEach(d => {
-                const icon = d.acertada ? '<i class="fa-solid fa-check" style="color:#4caf50"></i>' : '<i class="fa-solid fa-xmark" style="color:#f44336"></i>';
+                const icon = d.acertada ? '<i class="fa-solid fa-check" style="color:var(--status-green-text)"></i>' : '<i class="fa-solid fa-xmark" style="color:var(--status-red-text)"></i>';
                 const tagColor = _generarColorPorTag(d.tipo);
                 
                 cuerpo += `
@@ -1156,7 +1159,7 @@ const UIDashboard = (() => {
                         <span style="flex:1; line-height:1.2; padding-right:8px;">
                             <span style="color:${tagColor}; font-weight:bold; margin-right:4px;">[${_escapeHtml(d.tipo)}]</span>
                             ${_escapeHtml(d.titulo)} 
-                            <span style="color:#666; font-size:0.85em;">(${d.peso.toFixed(2)} pts)</span> 
+                            <span style="color:var(--text-muted); font-size:0.85em;">(${d.peso.toFixed(2)} pts)</span> 
                         </span>
                         <span>${icon}</span>
                     </div>`;
@@ -1183,17 +1186,17 @@ const UIDashboard = (() => {
         if (top5 === null) {
             document.getElementById('mc-estrategia-seccion').style.display = 'none';
         } else if (top5.length === 0) {
-            top5Container.innerHTML = '<div style="color:#888; text-align:center; font-size:0.85em; padding:10px; background:rgba(0,0,0,0.2); border-radius:6px;">Sin beneficio marginal (ΔE < 0.1).</div>';
+            top5Container.innerHTML = '<div style="color:var(--text-muted); text-align:center; font-size:0.85em; padding:10px; background:color-mix(in srgb, var(--bg-color) 20%, transparent); border-radius:6px;">Sin beneficio marginal (ΔE < 0.1).</div>';
         } else {
             top5.forEach(item => {
                 const div = document.createElement('div');
-                div.style.cssText = 'padding: 10px 12px; background: rgba(255,255,255,0.05); border-radius: 6px; border: 1px solid #333; display:flex; justify-content:space-between; align-items:center;';
+                div.style.cssText = 'padding: 10px 12px; background: color-mix(in srgb, var(--text-main) 5%, transparent); border-radius: 6px; border: 1px solid var(--border); display:flex; justify-content:space-between; align-items:center;';
                 div.innerHTML = `
                     <div style="overflow:hidden; padding-right:10px;">
                         <strong style="font-size:0.9em; display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">${_escapeHtml(item.titulo)}</strong>
-                        <span style="font-size:0.75em; color:#aaa;">Tema ${item.tema} &middot; ${item.apartado}</span>
+                        <span style="font-size:0.75em; color:var(--text-muted);">Tema ${escapeHtml(String(item.tema ?? ''))} &middot; ${_escapeHtml(item.apartado || '')}</span>
                     </div>
-                    <span style="color:var(--status-green); font-weight:bold; font-size:0.9em; white-space:nowrap;">+${item.deltaNota.toFixed(2)} pts</span>
+                    <span style="color:var(--status-green-text); font-weight:bold; font-size:0.9em; white-space:nowrap;">+${item.deltaNota.toFixed(2)} pts</span>
                 `;
                 top5Container.appendChild(div);
             });
@@ -1219,7 +1222,12 @@ const UIDashboard = (() => {
             let acc = 0;
             const cdf = pdf.map(p => { acc += p; return acc; });
 
-            new Chart(ctx, {
+            if (_mcChartInstance) {
+                _mcChartInstance.destroy();
+                _mcChartInstance = null;
+            }
+            _mcChartInstance = new Chart(ctx, {
+                plugins: [themeChartPlugin],
                 type: 'bar',
                 data: {
                     labels: bins.map(b => b.toFixed(1)),
@@ -1227,8 +1235,8 @@ const UIDashboard = (() => {
                         {
                             label: 'Densidad (PDF) %',
                             data: pdf,
-                            backgroundColor: 'rgba(143, 47, 162, 0.5)',
-                            borderColor: '#AE39C6',
+                            themeBackground: '--accent',
+                            themeBorder: '--accent',
                             borderWidth: 1,
                             yAxisID: 'y'
                         },
@@ -1236,7 +1244,7 @@ const UIDashboard = (() => {
                             label: 'Acumulada (CDF) %',
                             data: cdf,
                             type: 'line',
-                            borderColor: 'var(--status-blue)',
+                            themeBorder: '--status-blue',
                             pointRadius: 0,
                             borderWidth: 2,
                             yAxisID: 'y1'
@@ -1247,11 +1255,11 @@ const UIDashboard = (() => {
                     responsive: true,
                     maintainAspectRatio: false,
                     scales: {
-                        x: { title: { display: true, text: 'Nota', color: '#888' }, grid: {color: '#333'} },
+                        x: { title: { display: true, text: 'Nota', color: themeColor('--text-muted') }, grid: {color: themeColor('--border')} },
                         y: { type: 'linear', position: 'left', max: Math.max(...pdf) * 1.2, display: false },
-                        y1: { type: 'linear', position: 'right', max: 100, grid: {drawOnChartArea: false}, ticks: {color: '#888'} }
+                        y1: { type: 'linear', position: 'right', max: 100, grid: {drawOnChartArea: false}, ticks: {color: themeColor('--text-muted')} }
                     },
-                    plugins: { legend: { display: true, labels: { color: '#ccc', font: {size: 10} } } }
+                    plugins: { legend: { display: true, labels: { color: themeColor('--text-muted'), font: {size: 10} } } }
                 }
             });
         }, 50);
@@ -1275,7 +1283,6 @@ const UIDashboard = (() => {
         updateMapaHoras,
         updatePomoStats,
         updatePendingWindow,
-        updateProbabilidadAprobado,
         renderWidgetMonteCarlo,
         mostrarCargaMonteCarlo,
         actualizarProgresoMarginal,
@@ -1296,7 +1303,7 @@ window.toggleEstrategiaMC = function(btn) {
     
     if (isActivo) {
         btn.setAttribute('data-activo', 'false');
-        btn.style.color = '#444';
+        btn.style.color = 'var(--text-subtle)';
         if (filtros) {
             filtros.style.opacity = '0.3';
             filtros.style.pointerEvents = 'none';
@@ -1325,7 +1332,7 @@ window.toggleExcludeMC = function(btn) {
         if (!btn.getAttribute('data-color-orig')) btn.setAttribute('data-color-orig', btn.style.color);
         row.setAttribute('data-excluido', 'true');
         btn.innerHTML = '<i class="fa-solid fa-ban"></i>';
-        btn.style.color = '#f44336';
+        btn.style.color = 'var(--status-red-text)';
         row.style.opacity = '0.5';
         row.querySelectorAll('input').forEach(i => { i.disabled = true; i.value = ''; });
     }

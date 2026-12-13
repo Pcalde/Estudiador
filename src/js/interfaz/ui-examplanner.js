@@ -118,7 +118,10 @@ const UIExamPlanner = (() => {
             if (borradorRecuperable === borrador) borradorRecuperable = null;
             conservarBorrador();
             if (!borradorRecuperable) {
-                try { planCache = await PlannerRepository.replanificar(Domain.getFechaHoy(),'Cambio confirmado del plan') || guardado; }
+                try {
+                    planCache = await PlannerRepository.replanificar(Domain.getFechaHoy(),'Cambio confirmado del plan') || guardado;
+                    if (planCache.replanNotice) Toast.show('Cambio guardado. Revisa la propuesta: '+planCache.replanNotice,'warning');
+                }
                 catch(error) { Toast.show('El cambio está guardado. Replanificación pendiente: '+error.message,'warning'); }
             }
             if (mensaje) Toast.show(mensaje, 'success');
@@ -151,7 +154,7 @@ const UIExamPlanner = (() => {
                 </div>
                 <div id="ep-body">
                     <div id="ep-sb">
-                        <div style="padding:15px; border-bottom:1px solid var(--border); font-weight:bold; color:var(--accent);"><i class="fa-solid fa-chess-knight"></i> Estudiador Pro</div>
+                        <div style="padding:15px; border-bottom:1px solid var(--border); font-weight:bold; color:var(--accent-text);"><i class="fa-solid fa-chess-knight"></i> Estudiador Pro</div>
                         <div id="ep-sb-content" style="padding:10px; overflow-y:auto; flex:1;"></div>
                     </div>
                     <div id="ep-main"></div>
@@ -168,6 +171,7 @@ const UIExamPlanner = (() => {
         if (UIState.view === 'calendar') renderCalendar();
         else if (UIState.view === 'setup') renderSetup();
         else if (UIState.view === 'metrics') renderMetrics();
+        else if (UIState.view === 'forecast') UIPlannerForecast.render(document.getElementById('ep-main'),planCache);
         else if (UIState.view === 'sessions') UIPlannerSessions.render(document.getElementById('ep-main'),planCache,async()=>{
             planCache=await getPlan();
             renderWorkspace();
@@ -191,12 +195,13 @@ function renderNavegacion() {
         <button class="ep-navb ${UIState.view === 'week' ? 'on' : ''}" data-view="week">Semana</button>
         <button class="ep-navb ${UIState.view === 'today' ? 'on' : ''}" data-view="today">Hoy</button>
         <button class="ep-navb ${UIState.view === 'sessions' ? 'on' : ''}" data-view="sessions">Registros</button>
+        <button class="ep-navb ${UIState.view === 'forecast' ? 'on' : ''}" data-view="forecast">Viabilidad</button>
         <button class="ep-navb ${UIState.view === 'academic' ? 'on' : ''}" data-view="academic">Académico</button>
         <button class="ep-navb ${UIState.view === 'setup' ? 'on' : ''}" data-view="setup"><i class="fa-solid fa-gear"></i> Configuración</button>
         <button class="ep-navb ${UIState.view === 'metrics' ? 'on' : ''}" data-view="metrics"><i class="fa-solid fa-chart-pie"></i> Métricas</button>
         <div style="width:1px; background:var(--border); margin:0 6px;"></div>
         <button class="ep-navb" id="ep-btn-wizard" style="${tieneExamenes ? 'opacity:1;' : 'opacity:0.4; cursor:not-allowed;'}" title="${tieneExamenes ? 'Generar planificación automática' : 'Añade asignaturas y exámenes primero'}">
-            <i class="fa-solid fa-wand-magic-sparkles" style="color:var(--accent);"></i> Autoplanificar
+            <i class="fa-solid fa-wand-magic-sparkles" style="color:var(--accent-text);"></i> Autoplanificar
         </button>
     `;
 
@@ -218,18 +223,29 @@ function renderNavegacion() {
         const plan = getPlanSync();
         
         if (plan.asignaturasPlanificadas.length === 0) {
-            sb.innerHTML = `<div style="text-align:center; color:gray; margin-top:20px; font-size:11px;"><i class="fa-solid fa-layer-group"></i><br><br>Añade asignaturas en Configuración</div>`;
+            sb.innerHTML = `<div style="text-align:center; color:var(--text-muted); margin-top:20px; font-size:11px;"><i class="fa-solid fa-layer-group"></i><br><br>Añade asignaturas en Configuración</div>`;
             return;
         }
 
         sb.innerHTML = plan.asignaturasPlanificadas.map(asig => {
             const ex = plan.examenes.find(e => e.asigId === asig.id);
-            const diasFaltan = ex ? (typeof Domain !== 'undefined' ? Domain.calcularDiasRestantesExamen(ex.fecha) : '?') : '-';
+            const diasFaltan = ex ? (typeof Domain !== 'undefined' ? Domain.calcularDiasRestantesExamen(ex.fecha) : null) : null;
+            let countdownHtml = '';
+            if (ex && diasFaltan !== null && !Number.isNaN(diasFaltan)) {
+                if (diasFaltan < 0) {
+                    const absD = Math.abs(diasFaltan);
+                    countdownHtml = `<div style="font-size:11px; color:var(--text-muted); margin-top:4px;"><i class="fa-solid fa-clock-rotate-left"></i> Hace ${absD} ${absD === 1 ? 'día' : 'días'}</div>`;
+                } else if (diasFaltan === 0) {
+                    countdownHtml = `<div style="font-size:11px; color:var(--status-red-text); margin-top:4px;"><i class="fa-solid fa-triangle-exclamation"></i> Examen hoy</div>`;
+                } else {
+                    countdownHtml = `<div style="font-size:11px; color:var(--status-red-text); margin-top:4px;"><i class="fa-solid fa-triangle-exclamation"></i> Examen en ${diasFaltan} ${diasFaltan === 1 ? 'día' : 'días'}</div>`;
+                }
+            }
             return `
-                <div style="margin-bottom:15px; background:rgba(0,0,0,0.2); padding:10px; border-radius:8px; border-left:3px solid ${asig.color || 'var(--accent)'};">
+                <div style="margin-bottom:15px; background:color-mix(in srgb, var(--bg-color) 20%, transparent); padding:10px; border-radius:8px; border-left:3px solid ${asig.color || 'var(--accent)'};">
                     <div style="font-weight:bold; margin-bottom:5px;">${escapeHtml(asig.nombre)}</div>
                     <div style="font-size:11px; color:var(--text-muted);"><i class="fa-solid fa-book-bookmark"></i> ${asig.temas.length} Temas registrados</div>
-                    ${ex ? `<div style="font-size:11px; color:var(--status-red); margin-top:4px;"><i class="fa-solid fa-triangle-exclamation"></i> Examen en ${diasFaltan} días</div>` : ''}
+                    ${countdownHtml}
                 </div>
             `;
         }).join('');
@@ -263,7 +279,7 @@ function renderNavegacion() {
             // ── Estilos dinámicos de la celda ──────────────────────────
             let borderColor = esHoy ? 'var(--accent)' : 'var(--border)';
             let bgStyle     = 'background:var(--card-bg);';
-            let boxShadow   = esHoy ? 'box-shadow:0 0 10px rgba(0,255,204,.15);' : '';
+            let boxShadow   = esHoy ? 'box-shadow:0 0 10px color-mix(in srgb, var(--status-green) 15%, transparent);' : '';
 
             if (esExamen) {
                 const exColor = _cssVarToFallback(examDia[0].color || 'var(--status-red)');
@@ -271,7 +287,7 @@ function renderNavegacion() {
                 bgStyle       = `background: color-mix(in srgb, ${exColor} 12%, var(--card-bg));`;
                 boxShadow     = `box-shadow: 0 0 8px ${exColor}44;`;
             } else if (bloqueado) {
-                bgStyle = 'background: repeating-linear-gradient(45deg, transparent, transparent 4px, rgba(255,255,255,0.03) 4px, rgba(255,255,255,0.03) 8px);';
+                bgStyle = 'background: repeating-linear-gradient(45deg, transparent, transparent 4px, color-mix(in srgb, var(--text-main) 3%, transparent) 4px, color-mix(in srgb, var(--text-main) 3%, transparent) 8px);';
                 borderColor = 'var(--border)';
             }
 
@@ -325,16 +341,16 @@ function renderNavegacion() {
                             font-size:8px; overflow:hidden; ${opacity}">
                             <i class="fa-solid ${icon}" style="font-size:7px; color:${color}; flex-shrink:0;"></i>
                             <strong style="color:${color}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${strikethrough}">${escapeHtml(acro)}</strong>
-                            ${isFail ? `<i class="fa-solid fa-xmark" style="font-size:6px; color:var(--status-red); margin-left:auto;"></i>` : ''}
+                            ${isFail ? `<i class="fa-solid fa-xmark" style="font-size:6px; color:var(--status-red-text); margin-left:auto;"></i>` : ''}
                         </div>
                     `;
                 }).join('');
 
                 let estadoDot = '';
                 if (fallidas > 0)
-                    estadoDot = `<i class="fa-solid fa-circle-exclamation" style="color:var(--status-red); font-size:8px;"></i>`;
+                    estadoDot = `<i class="fa-solid fa-circle-exclamation" style="color:var(--status-red-text); font-size:8px;"></i>`;
                 else if (completadas === tareas.length && tareas.length > 0)
-                    estadoDot = `<i class="fa-solid fa-circle-check" style="color:var(--status-green); font-size:8px;"></i>`;
+                    estadoDot = `<i class="fa-solid fa-circle-check" style="color:var(--status-green-text); font-size:8px;"></i>`;
 
                 const overflowBadge = restantes > 0
                     ? `<div style="display:flex; align-items:center; justify-content:center; font-size:7px; color:var(--text-muted); border:1px dashed var(--border); border-radius:4px;">+${restantes}</div>`
@@ -359,7 +375,7 @@ function renderNavegacion() {
                     style="border-color:${borderColor}; ${bgStyle} ${boxShadow}
                         min-height:110px; padding:6px; display:flex; flex-direction:column;">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                        <span style="font-weight:bold; font-size:12px; ${esHoy ? 'color:var(--accent);' : ''}">${d}</span>
+                        <span style="font-weight:bold; font-size:12px; ${esHoy ? 'color:var(--accent-text);' : ''}">${d}</span>
                         ${pomosCounter}
                     </div>
                     ${chipsHTML}
@@ -376,16 +392,16 @@ function renderNavegacion() {
                 </div>
                 <div style="display:flex; gap:8px; align-items:center;">
                     <span style="font-size:10px; color:var(--text-muted);">
-                        <i class="fa-solid fa-stopwatch" style="color:var(--accent);"></i> asignados/capacidad
+                        <i class="fa-solid fa-stopwatch" style="color:var(--accent-text);"></i> asignados/capacidad
                         &nbsp;·&nbsp;
                         <span style="display:inline-block; width:10px; height:10px; border-radius:2px;
-                            background:rgba(76,175,80,0.25); border:1px solid #4CAF50; vertical-align:middle;"></span> examen
+                            background:color-mix(in srgb, var(--status-green) 25%, transparent); border:1px solid var(--status-green); vertical-align:middle;"></span> examen
                     </span>
                     <button class="ep-btn" id="ep-btn-export-pdf" title="Exportar lista detallada PDF">
-                        <i class="fa-solid fa-file-lines" style="color:var(--status-red);"></i> Lista
+                        <i class="fa-solid fa-file-lines" style="color:var(--status-red-text);"></i> Lista
                     </button>
                     <button class="ep-btn" id="ep-btn-export-cal" title="Imprimir calendario visual">
-                        <i class="fa-solid fa-calendar-days" style="color:var(--status-blue);"></i> Calendario
+                        <i class="fa-solid fa-calendar-days" style="color:var(--status-blue-text);"></i> Calendario
                     </button>
                 </div>
             </div>
@@ -479,7 +495,7 @@ function renderNavegacion() {
                                             ${a.acronimo ? `<span style="background:var(--bg-color); border:1px solid var(--border); padding:2px 5px; border-radius:4px; font-size:10px; color:var(--text-muted);">${escapeHtml(a.acronimo)}</span>` : ''}
                                         </td>
                                         <td style="padding:10px 14px; text-align:center;">
-                                            <span style="background:rgba(255,255,255,0.05); border:1px solid var(--border); padding:2px 8px; border-radius:12px; font-size:11px;">${a.temas.length}</span>
+                                            <span style="background:color-mix(in srgb, var(--text-main) 5%, transparent); border:1px solid var(--border); padding:2px 8px; border-radius:12px; font-size:11px;">${a.temas.length}</span>
                                         </td>
                                         <td style="padding:10px 14px; font-size:11px;">
                                             ${ex ? `
@@ -557,8 +573,8 @@ function renderNavegacion() {
                     <h3 style="margin-top:0; font-size:13px; color:var(--text-muted);">TIPOS DE SESIÓN</h3>
                     <div style="font-size:11px; color:var(--text-muted); margin-bottom:15px;"><i class="fa-solid fa-circle-info"></i> El color en calendario se heredará dinámicamente de la asignatura vinculada.</div>
                     ${plan.studyTypes.map(st => `
-                        <div style="display:flex; gap:10px; align-items:center; margin-bottom:10px; background:rgba(0,0,0,0.2); padding:10px; border-radius:6px; border-left:3px solid var(--accent);">
-                            <i class="fa-solid ${st.icon}" style="font-size:16px; width:30px; text-align:center; color:var(--accent); flex-shrink:0;"></i>
+                        <div style="display:flex; gap:10px; align-items:center; margin-bottom:10px; background:color-mix(in srgb, var(--bg-color) 20%, transparent); padding:10px; border-radius:6px; border-left:3px solid var(--accent);">
+                            <i class="fa-solid ${st.icon}" style="font-size:16px; width:30px; text-align:center; color:var(--accent-text); flex-shrink:0;"></i>
                             <div style="display:flex; flex-direction:column; gap:4px; flex:1;">
                                 <input type="text" value="${escapeHtml(st.name)}" class="ep-inp ep-study-type-name" style="font-size:12px; padding:6px;" data-id="${st.id}" placeholder="Nombre">
                                 <input type="text" value="${st.icon}" class="ep-inp ep-study-type-icon" style="font-size:11px; padding:6px;" data-id="${st.id}" placeholder="Clase FontAwesome (ej: fa-book)">
@@ -679,9 +695,13 @@ function renderNavegacion() {
 
         main.querySelectorAll('.ep-btn-del-tipo').forEach(btn => {
             btn.addEventListener('click', (e) => {
-                if (!confirm(`¿Proceder con la eliminación del tipo de sesión?`)) return;
-                const tipoId = e.currentTarget.dataset.id;
                 const currentPlan = getPlanSync();
+                if ((currentPlan.studyTypes || []).length <= 1) {
+                    if (typeof Toast !== 'undefined') Toast.show('Debe mantenerse al menos un tipo de sesión.', 'warning');
+                    return;
+                }
+                if (!confirm('¿Proceder con la eliminación del tipo de sesión?')) return;
+                const tipoId = e.currentTarget.dataset.id;
                 currentPlan.studyTypes = currentPlan.studyTypes.filter(t => t.id !== tipoId);
                 savePlan(currentPlan);
                 renderWorkspace();
@@ -713,11 +733,11 @@ function renderNavegacion() {
 
         overlay = document.createElement('div');
         overlay.id = 'ep-temas-overlay';
-        overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.8); z-index:9999999; display:flex; justify-content:center; align-items:center; backdrop-filter:blur(3px);';
+        overlay.style.cssText = 'position:fixed; inset:0; background:color-mix(in srgb, var(--bg-color) 80%, transparent); z-index:9999999; display:flex; justify-content:center; align-items:center; backdrop-filter:blur(3px);';
 
         const renderTemasList = () => {
             return draftTemas.map((t, idx) => `
-                <div style="display:flex; gap:10px; align-items:center; margin-bottom:8px; background:rgba(0,0,0,0.2); padding:10px; border-radius:6px; border-left:3px solid ${asigActualizada.color};">
+                <div style="display:flex; gap:10px; align-items:center; margin-bottom:8px; background:color-mix(in srgb, var(--bg-color) 20%, transparent); padding:10px; border-radius:6px; border-left:3px solid ${asigActualizada.color};">
                     <span style="font-weight:bold; color:var(--text-muted); width:20px;">${idx + 1}.</span>
                     <input type="text" class="ep-inp ep-tema-nombre" data-id="${t.id}" value="${escapeHtml(t.nombre)}" placeholder="Nombre del tema" style="flex:2; font-size:12px;">
                     <div style="display:flex; flex-direction:column; align-items:center; gap:2px; flex:1;">
@@ -731,7 +751,7 @@ function renderNavegacion() {
 
         const updateHTML = () => {
             overlay.innerHTML = `
-                <div style="background:var(--card-bg, #1e1e1e); width:90%; max-width:600px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column; max-height:85vh; box-shadow:0 20px 50px rgba(0,0,0,0.5);">
+                <div style="background:var(--card-bg, #1e1e1e); width:90%; max-width:600px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column; max-height:85vh; box-shadow:0 20px 50px color-mix(in srgb, var(--shadow-color) 50%, transparent);">
                     <div style="padding:15px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-shrink:0;">
                         <h3 style="margin:0;"><i class="fa-solid fa-list-check" style="color:${asigActualizada.color};"></i> Temas: ${escapeHtml(asigActualizada.nombre)}</h3>
                         <button id="ep-btn-close-temas" style="background:none; border:none; color:var(--text-main); cursor:pointer; font-size:1.2rem;"><i class="fa-solid fa-xmark"></i></button>
@@ -743,7 +763,7 @@ function renderNavegacion() {
                         <button id="ep-btn-add-tema" style="padding:8px 16px; background:var(--bg-color); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer;"><i class="fa-solid fa-plus"></i> Añadir Tema</button>
                         <div style="display:flex; gap:10px;">
                             <button id="ep-btn-cancel-temas" style="padding:8px 16px; background:var(--card-bg); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer;">Cancelar</button>
-                            <button id="ep-btn-save-temas" style="padding:8px 16px; background:var(--accent); color:#000; border:none; border-radius:6px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-floppy-disk"></i> Guardar Todo</button>
+                            <button id="ep-btn-save-temas" style="padding:8px 16px; background:var(--accent); color:var(--on-accent); border:none; border-radius:6px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-floppy-disk"></i> Guardar Todo</button>
                         </div>
                     </div>
                 </div>
@@ -825,11 +845,11 @@ function renderNavegacion() {
 
         overlay = document.createElement('div');
         overlay.id = 'ep-exam-overlay';
-        overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.8); z-index:9999999; display:flex; justify-content:center; align-items:center; backdrop-filter:blur(3px);';
+        overlay.style.cssText = 'position:fixed; inset:0; background:color-mix(in srgb, var(--bg-color) 80%, transparent); z-index:9999999; display:flex; justify-content:center; align-items:center; backdrop-filter:blur(3px);';
         overlay.innerHTML = `
-            <div style="background:var(--card-bg, #1e1e1e); width:90%; max-width:450px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column; box-shadow:0 20px 50px rgba(0,0,0,0.5);">
+            <div style="background:var(--card-bg, #1e1e1e); width:90%; max-width:450px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column; box-shadow:0 20px 50px color-mix(in srgb, var(--shadow-color) 50%, transparent);">
                 <div style="padding:15px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
-                    <h3 style="margin:0;"><i class="fa-solid fa-edit" style="color:var(--accent);"></i> Editar Examen</h3>
+                    <h3 style="margin:0;"><i class="fa-solid fa-edit" style="color:var(--accent-text);"></i> Editar Examen</h3>
                     <button id="ep-btn-close-exam-edit" style="background:none; border:none; color:var(--text-main); cursor:pointer; font-size:1.2rem;"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <div style="padding:15px; overflow-y:auto;">
@@ -860,7 +880,7 @@ function renderNavegacion() {
                 </div>
                 <div style="padding:15px; border-top:1px solid var(--border); background:var(--menu-color, #181818); border-radius: 0 0 12px 12px; display:flex; justify-content:flex-end; gap:10px;">
                     <button id="ep-btn-cancel-exam" style="padding:8px 16px; background:var(--card-bg); border:1px solid var(--border); border-radius:6px; color:var(--text-main); cursor:pointer;">Cancelar</button>
-                    <button id="ep-btn-save-exam" style="padding:8px 16px; background:var(--accent); color:#000; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">Guardar Cambios</button>
+                    <button id="ep-btn-save-exam" style="padding:8px 16px; background:var(--accent); color:var(--on-accent); border:none; border-radius:6px; font-weight:bold; cursor:pointer;">Guardar Cambios</button>
                 </div>
             </div>
         `;
@@ -916,31 +936,31 @@ function renderNavegacion() {
 
             overlay = document.createElement('div');
             overlay.id = 'ep-dia-overlay';
-            overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.8); z-index:9999999; display:flex; justify-content:center; align-items:center; backdrop-filter:blur(3px);';
+            overlay.style.cssText = 'position:fixed; inset:0; background:color-mix(in srgb, var(--bg-color) 80%, transparent); z-index:9999999; display:flex; justify-content:center; align-items:center; backdrop-filter:blur(3px);';
             overlay.innerHTML = `
-            <div style="background:var(--card-bg, #1e1e1e); width:90%; max-width:500px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column; max-height:90vh; box-shadow:0 20px 50px rgba(0,0,0,0.5);">
+            <div style="background:var(--card-bg, #1e1e1e); width:90%; max-width:500px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column; max-height:90vh; box-shadow:0 20px 50px color-mix(in srgb, var(--shadow-color) 50%, transparent);">
                 <div style="padding:15px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
-                    <h3 style="margin:0;"><i class="fa-solid fa-calendar-day" style="color:var(--accent);"></i> Plan del ${formatFecha}</h3>
+                    <h3 style="margin:0;"><i class="fa-solid fa-calendar-day" style="color:var(--accent-text);"></i> Plan del ${formatFecha}</h3>
                     <button id="ep-btn-close-dia" style="background:none; border:none; color:var(--text-main); cursor:pointer; font-size:1.2rem;"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 
                 <p id="ep-dia-source" role="status" class="ep-source">${borradorRecuperable ? 'Borrador sin guardar · los cambios de este editor están pendientes de confirmación.' : 'Revisión confirmada ' + planCache.revision}</p>
                 <div id="ep-tasks-list" style="padding:15px; overflow-y:auto; flex:1;">
-                    ${tareas.length === 0 ? '<div style="color:gray;text-align:center;font-size:12px;padding:20px;"><i class="fa-solid fa-mug-hot"></i> Día libre.</div>' : tareas.map(t => {
+                    ${tareas.length === 0 ? '<div style="color:var(--text-muted);text-align:center;font-size:12px;padding:20px;"><i class="fa-solid fa-mug-hot"></i> Día libre.</div>' : tareas.map(t => {
                         const icon = plan.studyTypes.find(st => st.id === t.studyTypeId)?.icon || 'fa-book';
                         const isDone = t.status === 'completed';
                         const isFail = t.status === 'failed';
                         
                         return `
-                        <div class="t-item ${isDone ? 'done' : isFail ? 'failed' : ''}" style="border-left:3px solid ${t.color}; background:rgba(0,0,0,0.2); padding:10px; border-radius:6px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; border: 1px solid var(--border);">
+                        <div class="t-item ${isDone ? 'done' : isFail ? 'failed' : ''}" style="border-left:3px solid ${t.color}; background:color-mix(in srgb, var(--bg-color) 20%, transparent); padding:10px; border-radius:6px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; border: 1px solid var(--border);">
                             <div>
                                 <div class="t-nom" style="font-weight:bold; font-size:13px;">${escapeHtml(t.temaNombre)}</div>
-                                <div style="font-size:11px; color:var(--text-muted);"><i class="fa-solid ${icon}"></i> ${escapeHtml(t.asigNombre)} <span style="margin-left:5px; color:var(--accent);"><i class="fa-solid fa-stopwatch"></i> ${t.pomosAsignados}</span></div>
+                                <div style="font-size:11px; color:var(--text-muted);"><i class="fa-solid ${icon}"></i> ${escapeHtml(t.asigNombre)} <span style="margin-left:5px; color:var(--accent-text);"><i class="fa-solid fa-stopwatch"></i> ${t.pomosAsignados}</span></div>
                             </div>
                             <div style="display:flex; gap:6px; align-items:center;">
                                 <button class="t-st-btn ${isDone ? 'on-sg' : ''}" data-action="set-state" data-state="completed" data-id="${t.idTarea}" data-fecha="${fecha}"><i class="fa-solid fa-check"></i></button>
                                 <button class="t-st-btn ${isFail ? 'on-sr' : ''}" data-action="set-state" data-state="failed" data-id="${t.idTarea}" data-fecha="${fecha}"><i class="fa-solid fa-xmark"></i></button>
-                                <button class="t-st-btn" style="color:var(--status-red); border-color:transparent; margin-left:5px;" data-action="del-task" data-id="${t.idTarea}" data-fecha="${fecha}"><i class="fa-solid fa-trash"></i></button>
+                                <button class="t-st-btn" style="color:var(--status-red-text); border-color:transparent; margin-left:5px;" data-action="del-task" data-id="${t.idTarea}" data-fecha="${fecha}"><i class="fa-solid fa-trash"></i></button>
                             </div>
                         </div>
                     `}).join('')}
@@ -962,13 +982,13 @@ function renderNavegacion() {
                     </select>
                     
                     <label>Actividad<select id="ep-dia-activity" class="ep-inp"><option value="">Sin actividad asociada</option></select></label>
-                    <div style="display:flex; align-items:center; gap:15px; margin-bottom:15px; background:rgba(0,0,0,0.2); padding:10px; border-radius:6px; border:1px solid var(--border);">
-                        <span style="font-size:11px; color:gray;"><i class="fa-solid fa-stopwatch"></i> Pomodoros:</span>
+                    <div style="display:flex; align-items:center; gap:15px; margin-bottom:15px; background:color-mix(in srgb, var(--bg-color) 20%, transparent); padding:10px; border-radius:6px; border:1px solid var(--border);">
+                        <span style="font-size:11px; color:var(--text-muted);"><i class="fa-solid fa-stopwatch"></i> Pomodoros:</span>
                         <input type="range" id="ep-dia-pomos" min="1" max="12" value="2" style="flex:1; accent-color:var(--accent); cursor:pointer;">
-                        <span id="ep-dia-pomos-val" style="color:var(--accent); font-weight:bold; width:20px; text-align:right; font-size:14px;">2</span>
+                        <span id="ep-dia-pomos-val" style="color:var(--accent-text); font-weight:bold; width:20px; text-align:right; font-size:14px;">2</span>
                     </div>
                     
-                    <button id="ep-btn-add-task" style="width:100%; padding:10px; background:var(--accent); color:#000; border:none; border-radius:6px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-plus"></i> Fijar Sesión Manual</button>
+                    <button id="ep-btn-add-task" style="width:100%; padding:10px; background:var(--accent); color:var(--on-accent); border:none; border-radius:6px; font-weight:bold; cursor:pointer;"><i class="fa-solid fa-plus"></i> Fijar Sesión Manual</button>
                 </div>
             </div>
         `;
@@ -1039,20 +1059,22 @@ function renderNavegacion() {
         const asig = plan.asignaturasPlanificadas.find(a => a.id === asigId);
         const examenes = plan.examenes.filter(e => e.asigId === asigId);
         document.getElementById('ep-dia-examen').innerHTML = '<option value="">Sin convocatoria</option>' +
-            examenes.map(e => '<option value="' + escapeHtml(e.id) + '">' + escapeHtml(e.fecha + ' · ' + (e.nombre || e.id)) + '</option>').join('');
+            examenes.map(e => '<option value="' + escapeHtml(e.id) + '">' + escapeHtml(e.fecha + ' · ' + (e.nombre || e.asigNombre || e.id)) + '</option>').join('');
         if (examenes.length === 1) document.getElementById('ep-dia-examen').value = examenes[0].id;
 
-        
+        const actSelect = document.getElementById('ep-dia-activity');
         if (!asig || asig.temas.length === 0) {
             selectTema.innerHTML = '<option value="">Sin temas disponibles</option>';
+            if (actSelect) actSelect.innerHTML = '<option value="">Sin actividad asociada</option>';
             return;
         }
-        selectTema.innerHTML = asig.temas.map(t => `<option value="${t.id}">${escapeHtml(t.nombre)}</option>`).join('');
+        selectTema.innerHTML = asig.temas.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.nombre)}</option>`).join('');
         const actualizarActividades = () => {
+            if (!actSelect) return;
             const disponibles = (plan.activities || []).filter(a=>a.subjectId===asigId && a.topicId===selectTema.value && !a.archived);
-            document.getElementById('ep-dia-activity').innerHTML='<option value="">Sin actividad asociada</option>' +
+            actSelect.innerHTML='<option value="">Sin actividad asociada</option>' +
                 disponibles.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(plan.studyTypes.find(t=>t.id===a.type)?.name || a.type)+'</option>').join('');
-            if (disponibles.length===1) document.getElementById('ep-dia-activity').value=disponibles[0].id;
+            if (disponibles.length===1) actSelect.value=disponibles[0].id;
         };
         selectTema.onchange=actualizarActividades;
         actualizarActividades();
@@ -1265,6 +1287,7 @@ function renderNavegacion() {
         State.batch(() => {
             plan.asignaturasPlanificadas = plan.asignaturasPlanificadas.filter(a => a.id !== id);
             plan.examenes = plan.examenes.filter(e => e.asigId !== id);
+            plan.activities = (plan.activities || []).filter(a => a.subjectId !== id);
             Object.keys(plan.schedule).forEach(fecha => {
                 plan.schedule[fecha] = plan.schedule[fecha].filter(t => t.asigId !== id);
             });
@@ -1316,12 +1339,12 @@ function renderWizard(ws) {
 
     overlay = document.createElement('div');
     overlay.id = 'ep-wizard-overlay';
-    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:9999999; display:flex; justify-content:center; align-items:center; backdrop-filter:blur(4px);';
+    overlay.style.cssText = 'position:fixed; inset:0; background:color-mix(in srgb, var(--bg-color) 85%, transparent); z-index:9999999; display:flex; justify-content:center; align-items:center; backdrop-filter:blur(4px);';
 
     const STEPS = ['Días bloqueados', 'Ajustes puntuales', 'Priorización', 'Confirmar'];
     const stepNav = STEPS.map((s, i) => `
         <div style="display:flex; align-items:center; gap:6px; opacity:${ws.step === i+1 ? 1 : 0.4};">
-            <div style="width:22px; height:22px; border-radius:50%; background:${ws.step === i+1 ? 'var(--accent)' : 'var(--surface-2)'}; color:${ws.step === i+1 ? '#000' : 'var(--text-muted)'}; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:bold;">${i+1}</div>
+            <div style="width:22px; height:22px; border-radius:50%; background:${ws.step === i+1 ? 'var(--accent)' : 'var(--surface-2)'}; color:${ws.step === i+1 ? 'var(--on-accent)' : 'var(--text-muted)'}; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:bold;">${i+1}</div>
             <span style="font-size:11px; color:var(--text-muted);">${s}</span>
             ${i < STEPS.length-1 ? '<span style="color:var(--border); margin:0 4px;">→</span>' : ''}
         </div>
@@ -1334,7 +1357,7 @@ function renderWizard(ws) {
     else if (ws.step === 4) stepContent = renderWizardStep4(ws);
 
     overlay.innerHTML = `
-        <div style="background:var(--card-bg); width:90%; max-width:680px; border-radius:14px; border:1px solid var(--border); display:flex; flex-direction:column; max-height:90vh; box-shadow:0 20px 60px rgba(0,0,0,0.6);">
+        <div style="background:var(--card-bg); width:90%; max-width:680px; border-radius:14px; border:1px solid var(--border); display:flex; flex-direction:column; max-height:90vh; box-shadow:0 20px 60px color-mix(in srgb, var(--shadow-color) 60%, transparent);">
             <div style="padding:16px 20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">${stepNav}</div>
                 <button id="ep-wiz-close" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:1.1em;">✕</button>
@@ -1458,7 +1481,7 @@ function renderWizardStep1(ws) {
             <div data-fecha="${fechaStr}" class="ep-wiz-day" style="
                 aspect-ratio:1; display:flex; align-items:center; justify-content:center;
                 border-radius:6px; font-size:12px; cursor:pointer;
-                background:${isExamen ? 'rgba(244,67,54,0.2)' : isBlocked ? 'rgba(255,152,0,0.25)' : 'var(--surface-1)'};
+                background:${isExamen ? 'color-mix(in srgb, var(--status-red) 20%, transparent)' : isBlocked ? 'color-mix(in srgb, var(--status-yellow) 25%, transparent)' : 'var(--surface-1)'};
                 border:1px solid ${isExamen ? 'var(--status-red)' : isBlocked ? 'var(--status-yellow)' : isHoy ? 'var(--accent)' : 'transparent'};
                 color:${isBlocked ? 'var(--status-yellow)' : esFinde ? 'var(--text-muted)' : 'var(--text-main)'};
                 text-decoration:${isBlocked ? 'line-through' : 'none'};
@@ -1478,7 +1501,7 @@ function renderWizardStep1(ws) {
     };
 
     return `
-        <h3 style="margin-top:0;"><i class="fa-solid fa-calendar-xmark" style="color:var(--status-yellow);"></i> Marca los días que NO puedes estudiar</h3>
+        <h3 style="margin-top:0;"><i class="fa-solid fa-calendar-xmark" style="color:var(--status-yellow-text);"></i> Marca los días que NO puedes estudiar</h3>
         <p style="color:var(--text-muted); font-size:12px; margin-bottom:15px;">Los días en rojo son tus exámenes (no se modifican). Haz clic en cualquier día para bloquearlo.</p>
         <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
             <button class="ep-btn" onclick="window._wizBlockWeekday && window._wizBlockWeekday(6)"><i class="fa-solid fa-ban"></i> Todos los sábados</button>
@@ -1495,9 +1518,9 @@ function renderWizardStep1(ws) {
             ${celdas}
         </div>
         <div style="font-size:11px; color:var(--text-muted); margin-top:8px;">
-            <span style="color:var(--status-yellow);">■</span> Bloqueado &nbsp;
-            <span style="color:var(--status-red);">■</span> Examen &nbsp;
-            <span style="color:var(--accent);">□</span> Hoy
+            <span style="color:var(--status-yellow-text);">■</span> Bloqueado &nbsp;
+            <span style="color:var(--status-red-text);">■</span> Examen &nbsp;
+            <span style="color:var(--accent-text);">□</span> Hoy
         </div>
     `;
     // También exponer _wizBlockWeekday y _wizCalNav
@@ -1507,14 +1530,14 @@ function renderWizardStep1(ws) {
 function renderWizardStep2(ws) {
     const overridesList = Object.entries(ws.dayOverrides || {}).map(([fecha, cap]) => `
         <div style="display:flex; justify-content:space-between; padding:8px 12px; background:var(--surface-1); margin-bottom:5px; border-radius:6px; align-items:center;">
-            <span style="font-family:monospace; color:var(--accent);">${fecha}</span>
+            <span style="font-family:monospace; color:var(--accent-text);">${fecha}</span>
             <span style="font-size:12px;"><strong>${cap}</strong> pomodoros</span>
             <button class="ep-btn dnr" onclick="window._wizDelOverride('${fecha}')" style="padding:4px 8px;"><i class="fa-solid fa-trash"></i></button>
         </div>
     `).join('');
 
     return `
-        <h3 style="margin-top:0;"><i class="fa-solid fa-battery-half" style="color:var(--accent);"></i> Ajustes puntuales de capacidad</h3>
+        <h3 style="margin-top:0;"><i class="fa-solid fa-battery-half" style="color:var(--accent-text);"></i> Ajustes puntuales de capacidad</h3>
         <p style="color:var(--text-muted); font-size:12px; margin-bottom:15px;">Define si un día específico tienes más o menos tiempo del habitual (ej: una cita médica o un día libre extra).</p>
         
         <div style="display:flex; gap:10px; margin-bottom:15px; align-items:center;">
@@ -1541,14 +1564,14 @@ function renderWizardStep3(ws) {
                 ${escapeHtml(a.nombre)}
             </div>
             <div style="display:flex; gap:4px;">
-                <button class="ep-btn" onclick="window._wizMoveAsig(${i}, -1)" ${i === 0 ? 'disabled style="opacity:0.3;"' : ''} style="padding:4px 10px;">&#8593;</button>
-                <button class="ep-btn" onclick="window._wizMoveAsig(${i}, 1)" ${i === ws.asignaturas.length - 1 ? 'disabled style="opacity:0.3;"' : ''} style="padding:4px 10px;">&#8595;</button>
+                <button class="ep-btn" onclick="window._wizMoveAsig(${i}, -1)" ${i === 0 ? 'disabled' : ''} style="padding:4px 10px; ${i === 0 ? 'opacity:0.3;' : ''}">&#8593;</button>
+                <button class="ep-btn" onclick="window._wizMoveAsig(${i}, 1)" ${i === ws.asignaturas.length - 1 ? 'disabled' : ''} style="padding:4px 10px; ${i === ws.asignaturas.length - 1 ? 'opacity:0.3;' : ''}">&#8595;</button>
             </div>
         </div>
     `).join('');
 
     return `
-        <h3 style="margin-top:0;"><i class="fa-solid fa-sort" style="color:var(--accent);"></i> Prioridad de Asignaturas</h3>
+        <h3 style="margin-top:0;"><i class="fa-solid fa-sort" style="color:var(--accent-text);"></i> Prioridad de Asignaturas</h3>
         <p style="color:var(--text-muted); font-size:12px; margin-bottom:15px;">El reparto es heurístico. Se prioriza el plazo, después el orden de las asignaturas y el trabajo pendiente, alternando sesiones entre materias.</p>
         <div style="margin-top:10px; max-height:280px; overflow-y:auto;">
             ${lista}
@@ -1564,13 +1587,13 @@ function renderWizardStep4(ws) {
 
     return `
         <div style="text-align:center; padding:30px 10px;">
-            <i class="fa-solid fa-wand-magic-sparkles" style="font-size:3.5rem; color:var(--accent); margin-bottom:20px;"></i>
+            <i class="fa-solid fa-wand-magic-sparkles" style="font-size:3.5rem; color:var(--accent-text); margin-bottom:20px;"></i>
             <h3 style="margin-top:0; font-size:18px;">Planificación lista para generarse</h3>
             <p style="color:var(--text-muted); font-size:13px; max-width:400px; margin:0 auto 20px;">
                 El motor calculará la distribución óptima para tus <strong>${examenes} exámenes</strong>, 
                 respetando <strong>${bloqueados} días bloqueados</strong> y <strong>${overrides} ajustes puntuales</strong>.
             </p>
-            <div style="font-size:12px; color:var(--status-yellow); background:rgba(255,152,0,0.1); padding:12px; border-radius:8px; display:inline-block; border:1px solid rgba(255,152,0,0.3);">
+            <div style="font-size:12px; color:var(--status-yellow-text); background:color-mix(in srgb, var(--status-yellow) 10%, transparent); padding:12px; border-radius:8px; display:inline-block; border:1px solid color-mix(in srgb, var(--status-yellow) 30%, transparent);">
                 <i class="fa-solid fa-triangle-exclamation"></i> Tu planificación manual existente no será sobreescrita.
             </div>
         </div>
@@ -1593,14 +1616,16 @@ function _cssVarToFallback(color) {
     return map[color] || '#888888';
 }
 
-// ── Mapeo de studyTypeId a emoji (fallback cuando no hay FontAwesome) ──
+// ── Etiqueta textual compacta por studyTypeId (para ventana de impresión) ──
 const STUDY_TYPE_EMOJI = {
-    st_read:  '📖', st_study: '🧠',
-    st_prac:  '✏️', st_rev:   '🔄',
+    st_read:  '[L]', st_study: '[E]',
+    st_prac:  '[P]', st_rev:   '[R]',
 };
 function _tipoEmoji(studyTypeId, studyTypes) {
+    if (STUDY_TYPE_EMOJI[studyTypeId]) return STUDY_TYPE_EMOJI[studyTypeId];
     const tipo = (studyTypes || []).find(t => t.id === studyTypeId);
-    return STUDY_TYPE_EMOJI[studyTypeId] || (tipo ? '📌' : '📌');
+    const ini = tipo?.name ? tipo.name.trim().charAt(0).toUpperCase() : 'S';
+    return `[${ini}]`;
 }
 
 function exportarPlanPDF() {
@@ -1649,9 +1674,9 @@ function exportarPlanPDF() {
             const examenesHTML = exDia.map(ex => `
                 <div style="padding:8px 12px; background:${exBg}; border:2px solid ${exColor};
                     border-radius:6px; margin:6px 0; font-weight:bold; color:${exColor};">
-                    ⚠️ EXAMEN: ${escapeHtml(ex.asigNombre)}
-                    ${ex.hora ? `<span style="font-weight:normal; color:var(--surface-4); margin-left:8px;">🕐 ${ex.hora}</span>` : ''}
-                    ${ex.lugar ? `<span style="font-weight:normal; color:var(--surface-4); margin-left:8px;">📍 ${escapeHtml(ex.lugar)}</span>` : ''}
+                    EXAMEN: ${escapeHtml(ex.asigNombre)}
+                    ${ex.hora ? `<span style="font-weight:normal; color:#475569; margin-left:8px;">Hora: ${escapeHtml(ex.hora)}</span>` : ''}
+                    ${ex.lugar ? `<span style="font-weight:normal; color:#475569; margin-left:8px;">Lugar: ${escapeHtml(ex.lugar)}</span>` : ''}
                 </div>
             `).join('');
 
@@ -1659,20 +1684,20 @@ function exportarPlanPDF() {
                 <table style="width:100%; border-collapse:collapse; font-size:11px; margin-top:4px;">
                     <thead>
                         <tr style="background:#f5f5f5; border-bottom:1px solid #ddd;">
-                            <th style="padding:4px 8px; text-align:left; font-weight:600; color:var(--surface-4);">Sesión</th>
-                            <th style="padding:4px 8px; text-align:left; font-weight:600; color:var(--surface-4);">Asignatura</th>
-                            <th style="padding:4px 8px; text-align:center; font-weight:600; color:var(--surface-4);">Tipo</th>
-                            <th style="padding:4px 8px; text-align:center; font-weight:600; color:var(--surface-4);">🍅</th>
-                            <th style="padding:4px 8px; text-align:center; font-weight:600; color:var(--surface-4);">Estado</th>
+                            <th style="padding:4px 8px; text-align:left; font-weight:600; color:#475569;">Sesión</th>
+                            <th style="padding:4px 8px; text-align:left; font-weight:600; color:#475569;">Asignatura</th>
+                            <th style="padding:4px 8px; text-align:center; font-weight:600; color:#475569;">Tipo</th>
+                            <th style="padding:4px 8px; text-align:center; font-weight:600; color:#475569;">Pom.</th>
+                            <th style="padding:4px 8px; text-align:center; font-weight:600; color:#475569;">Estado</th>
                         </tr>
                     </thead>
                     <tbody>
                         ${tareas.map(t => {
                             const asig  = plan.asignaturasPlanificadas.find(a => a.id === t.asigId);
                             const color = _cssVarToFallback(t.color || asig?.color || '#4CAF50');
-                            const emoji = _tipoEmoji(t.studyTypeId, plan.studyTypes);
+                            const tagTipo = escapeHtml(_tipoEmoji(t.studyTypeId, plan.studyTypes));
                             const tipo  = (plan.studyTypes || []).find(st => st.id === t.studyTypeId);
-                            const stIcon = t.status === 'completed' ? '✅' : t.status === 'failed' ? '❌' : '○';
+                            const stIcon = t.status === 'completed' ? '[OK]' : t.status === 'failed' ? '[X]' : '[ ]';
                             const rowBg  = t.status === 'completed' ? '#f0fff4' : t.status === 'failed' ? '#fff5f5' : '#fff';
                             return `
                                 <tr style="border-bottom:1px solid #eee; background:${rowBg};">
@@ -1684,7 +1709,7 @@ function exportarPlanPDF() {
                                             background:${color}; margin-right:5px; vertical-align:middle;"></span>
                                         ${escapeHtml(t.asigNombre || '')}
                                     </td>
-                                    <td style="padding:5px 8px; text-align:center;">${emoji} ${tipo?.name || ''}</td>
+                                    <td style="padding:5px 8px; text-align:center;">${tagTipo} ${escapeHtml(tipo?.name || '')}</td>
                                     <td style="padding:5px 8px; text-align:center; font-weight:bold;">${t.pomosAsignados || 0}</td>
                                     <td style="padding:5px 8px; text-align:center;">${stIcon}</td>
                                 </tr>
@@ -1695,7 +1720,7 @@ function exportarPlanPDF() {
             ` : '<div style="color:#aaa; font-size:11px; font-style:italic; padding:4px 0;">Sin sesiones planificadas</div>';
 
             const totalPomos = tareas.reduce((a, t) => a + (t.pomosAsignados || 0), 0);
-            const dayBg      = isExamen ? `background:${exBg}; border:2px solid ${exBorder};` : 'border:1px solid var(--text-main);';
+            const dayBg      = isExamen ? `background:${exBg}; border:2px solid ${exBorder};` : 'border:1px solid #d1d5db;';
 
             return `
                 <div style="margin-bottom:10px; border-radius:6px; overflow:hidden; page-break-inside:avoid; ${dayBg}">
@@ -1703,9 +1728,9 @@ function exportarPlanPDF() {
                         background:${isExamen ? exBg : '#fafafa'};
                         display:flex; justify-content:space-between; align-items:center;">
                         <strong style="font-size:12px; text-transform:capitalize; color:${isExamen ? exColor : '#333'};">
-                            ${isExamen ? '⚑ ' : ''}${label}
+                            ${isExamen ? '[EX] ' : ''}${escapeHtml(label)}
                         </strong>
-                        ${totalPomos > 0 ? `<span style="font-size:11px; color:#666;">🍅 ${totalPomos} pomodoros</span>` : ''}
+                        ${totalPomos > 0 ? `<span style="font-size:11px; color:#666;">${totalPomos} pomodoros</span>` : ''}
                     </div>
                     <div style="padding:8px 12px;">
                         ${examenesHTML}
@@ -1719,7 +1744,7 @@ function exportarPlanPDF() {
             <div style="margin-bottom:20px; page-break-inside:avoid;">
                 <div style="background:#2c2c2c; color:#fff; padding:7px 14px; font-size:12px;
                     font-weight:bold; border-radius:6px 6px 0 0; letter-spacing:0.3px;">
-                    📅 Semana del ${rango}
+                    Semana del ${escapeHtml(rango)}
                 </div>
                 <div style="border:1px solid #ddd; border-top:none; border-radius:0 0 6px 6px; padding:10px;">
                     ${diasHTML}
@@ -1746,10 +1771,10 @@ function exportarPlanPDF() {
                     <strong>${escapeHtml(asig.nombre)}</strong>
                     ${asig.acronimo ? `<span style="color:#888; font-size:10px; margin-left:4px;">[${escapeHtml(asig.acronimo)}]</span>` : ''}
                 </td>
-                <td style="padding:7px 10px; text-align:center;">${ex?.fecha || '—'}</td>
-                <td style="padding:7px 10px; text-align:center;">${ex?.hora || '—'}</td>
+                <td style="padding:7px 10px; text-align:center;">${escapeHtml(ex?.fecha || '—')}</td>
+                <td style="padding:7px 10px; text-align:center;">${escapeHtml(ex?.hora || '—')}</td>
                 <td style="padding:7px 10px; text-align:center; font-weight:bold;">${asig.temas?.length || 0}</td>
-                <td style="padding:7px 10px; text-align:center; font-weight:bold;">${total} 🍅</td>
+                <td style="padding:7px 10px; text-align:center; font-weight:bold;">${total} pom.</td>
                 <td style="padding:7px 10px; min-width:120px;">
                     <div style="height:6px; background:#eee; border-radius:3px; overflow:hidden; margin-bottom:2px;">
                         <div style="height:100%; width:${barWidth}%; background:${color}; border-radius:3px;"></div>
@@ -1762,7 +1787,7 @@ function exportarPlanPDF() {
 
     // ── Leyenda de tipos de sesión ──
     const leyendaTipos = (plan.studyTypes || []).map(t =>
-        `<span style="margin-right:12px;">${_tipoEmoji(t.id, plan.studyTypes)} ${t.name}</span>`
+        `<span style="margin-right:12px;">${escapeHtml(_tipoEmoji(t.id, plan.studyTypes))} ${escapeHtml(t.name)}</span>`
     ).join('');
 
     // ── Documento HTML final ──
@@ -1771,9 +1796,9 @@ function exportarPlanPDF() {
         <title>Plan de Estudio — Estudiador Pro</title>
         <style>
             * { margin:0; padding:0; box-sizing:border-box; }
-            body { font-family:'Segoe UI', Arial, sans-serif; font-size:12px; color:#222; background:#fff; padding:24px; }
+            body { font-family:'Segoe UI', Arial, sans-serif; font-size:12px; color:#1f2937; background:#fff; padding:24px; }
             h1  { font-size:20px; font-weight:bold; margin-bottom:4px; }
-            h2  { font-size:14px; color:#444; border-bottom:2px solid var(--text-main); padding-bottom:5px; margin:20px 0 10px; }
+            h2  { font-size:14px; color:#374151; border-bottom:2px solid #cbd5e1; padding-bottom:5px; margin:20px 0 10px; }
             table { width:100%; border-collapse:collapse; }
             th, td { vertical-align:middle; }
             thead tr { background:#f5f5f5; }
@@ -1785,14 +1810,14 @@ function exportarPlanPDF() {
         </style>
     </head><body>
         <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;
-            padding-bottom:12px; border-bottom:3px solid #222;">
+            padding-bottom:12px; border-bottom:3px solid #1f2937;">
             <div>
-                <h1>📅 Plan de Estudio</h1>
-                <div style="color:#666; font-size:11px; margin-top:4px;">
-                    Revisión ${plan.revision} · Generado el ${new Date().toLocaleDateString('es-ES', {weekday:'long', day:'numeric', month:'long', year:'numeric'})}
+                <h1>Plan de Estudio</h1>
+                <div style="color:#64748b; font-size:11px; margin-top:4px;">
+                    Revisión ${escapeHtml(plan.revision)} · Generado el ${escapeHtml(new Date().toLocaleDateString('es-ES', {weekday:'long', day:'numeric', month:'long', year:'numeric'}))}
                 </div>
             </div>
-            <div style="text-align:right; font-size:11px; color:#888;">
+            <div style="text-align:right; font-size:11px; color:#64748b;">
                 <div><strong>${plan.examenes.length}</strong> exámenes</div>
                 <div><strong>${fechasConTareas.length}</strong> días planificados</div>
                 <div><strong>${Object.values(plan.schedule).flat().reduce((a,t)=>a+(t.pomosAsignados||0),0)}</strong> pomodoros totales</div>
@@ -1800,7 +1825,7 @@ function exportarPlanPDF() {
         </div>
 
         <h2>Resumen por Asignatura</h2>
-        <table style="margin-bottom:20px; font-size:11px; border:1px solid var(--text-main); border-radius:6px; overflow:hidden;">
+        <table style="margin-bottom:20px; font-size:11px; border:1px solid #cbd5e1; border-radius:6px; overflow:hidden;">
             <thead>
                 <tr style="background:#f5f5f5;">
                     <th style="padding:8px 10px; text-align:left;">Asignatura</th>
@@ -1814,10 +1839,10 @@ function exportarPlanPDF() {
             <tbody>${resumenHTML}</tbody>
         </table>
 
-        <div style="font-size:10px; color:#888; margin-bottom:16px; padding:6px 10px;
-            background:#f9f9f9; border-radius:4px; border:1px solid var(--text-main);">
+        <div style="font-size:10px; color:#64748b; margin-bottom:16px; padding:6px 10px;
+            background:#f9f9f9; border-radius:4px; border:1px solid #e2e8f0;">
             <strong>Leyenda de tipos:</strong> ${leyendaTipos}
-            &nbsp;·&nbsp; ✅ Completada &nbsp; ❌ Fallida &nbsp; ○ Pendiente
+            &nbsp;·&nbsp; [OK] Completada &nbsp; [X] Fallida &nbsp; [ ] Pendiente
         </div>
 
         <h2>Planificación Detallada</h2>
@@ -1893,7 +1918,7 @@ function exportarCalendarioPDF() {
                             padding:2px 4px; border-radius:3px; background:${c}22;
                             border:1px solid ${c}88; margin-top:2px; white-space:nowrap;
                             overflow:hidden; text-overflow:ellipsis;">
-                            ⚑ ${escapeHtml(ex.asigNombre || 'EXAMEN')}
+                            [EX] ${escapeHtml(ex.asigNombre || 'EXAMEN')}
                         </div>`;
                     }).join('');
                 if (tareas.length === 0) return examenesHTML;
@@ -1901,9 +1926,8 @@ function exportarCalendarioPDF() {
                 const restantes = tareas.length - 6;
                 const chips = visibles.map(t => {
                     const asig  = (plan.asignaturasPlanificadas || []).find(a => a.id === t.asigId);
-                    const tipo  = (plan.studyTypes || []).find(st => st.id === t.studyTypeId);
                     const acro  = asig?.acronimo || asig?.nombre?.substring(0, 3).toUpperCase() || '?';
-                    const emoji = _tipoEmoji(t.studyTypeId, plan.studyTypes);
+                    const tagTipo = escapeHtml(_tipoEmoji(t.studyTypeId, plan.studyTypes));
                     const color = _cssVarToFallback(t.color || asig?.color || '#4CAF50');
                     const done  = t.status === 'completed';
                     const fail  = t.status === 'failed';
@@ -1912,12 +1936,12 @@ function exportarCalendarioPDF() {
                         display:flex; align-items:center; gap:2px; overflow:hidden;
                         ${done ? 'opacity:0.5; text-decoration:line-through;' : ''}
                         ${fail ? 'border-color:#f44336; color:#f44336;' : ''}">
-                        <span>${emoji}</span>
+                        <span>${tagTipo}</span>
                         <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(acro)}</strong>
                     </div>`;
                 }).join('');
                 const overflow = restantes > 0
-                    ? `<div style="font-size:7px; color:#aaa; text-align:center;">+${restantes}</div>`
+                    ? `<div style="font-size:7px; color:#64748b; text-align:center;">+${restantes}</div>`
                     : '';
                 return `${examenesHTML}<div style="display:grid; grid-template-columns:repeat(3,1fr); gap:1px; margin-top:2px;">
                     ${chips}${overflow}
@@ -1927,7 +1951,7 @@ function exportarCalendarioPDF() {
             // Contador pomos
             const totalPomos = tareas.reduce((a, t) => a + (t.pomosAsignados || 0), 0);
             const pomosLabel = totalPomos > 0
-                ? `<span style="font-size:8px; color:#888; float:right; margin-top:1px;">🍅${totalPomos}</span>`
+                ? `<span style="font-size:8px; color:#64748b; float:right; margin-top:1px;">${totalPomos}p</span>`
                 : '';
 
             cells += `
@@ -1966,7 +1990,7 @@ function exportarCalendarioPDF() {
                         <tr style="background:#f5f5f5;">
                             ${['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'].map((dia, i) =>
                                 `<th style="padding:5px; font-size:10px; font-weight:600;
-                                    color:${i >= 5 ? '#aaa' : 'var(--surface-4)'}; border:1px solid #e8e8e8;
+                                    color:${i >= 5 ? '#94a3b8' : '#475569'}; border:1px solid #e2e8f0;
                                     text-align:center; width:14.28%;">${dia}</th>`
                             ).join('')}
                         </tr>
@@ -1986,12 +2010,12 @@ function exportarCalendarioPDF() {
         return `<span style="display:inline-flex; align-items:center; gap:5px; margin-right:16px; margin-bottom:4px;">
             <span style="display:inline-block; width:10px; height:10px; border-radius:50%;
                 background:${color}; flex-shrink:0;"></span>
-            <span><strong>${a.nombre}</strong>${ex ? ` — examen ${ex.fecha}` : ''}</span>
+            <span><strong>${escapeHtml(a.nombre)}</strong>${ex ? ` — examen ${escapeHtml(ex.fecha)}` : ''}</span>
         </span>`;
     }).join('');
 
     const leyendaTipos = (plan.studyTypes || []).map(t =>
-        `<span style="margin-right:12px;">${_tipoEmoji(t.id, plan.studyTypes)} ${t.name}</span>`
+        `<span style="margin-right:12px;">${escapeHtml(_tipoEmoji(t.id, plan.studyTypes))} ${escapeHtml(t.name)}</span>`
     ).join('');
 
     const html = `<!DOCTYPE html><html lang="es"><head>
@@ -1999,7 +2023,7 @@ function exportarCalendarioPDF() {
         <title>Calendario de Estudio — Estudiador Pro</title>
         <style>
             * { margin:0; padding:0; box-sizing:border-box; }
-            body { font-family:'Segoe UI', Arial, sans-serif; background:#fff; color:#222; padding:20px; }
+            body { font-family:'Segoe UI', Arial, sans-serif; background:#fff; color:#1f2937; padding:20px; }
             @media print {
                 body { padding:6px; }
                 @page { margin:10mm; size:A4 landscape; }
@@ -2009,12 +2033,12 @@ function exportarCalendarioPDF() {
         </style>
     </head><body>
         <div style="display:flex; justify-content:space-between; align-items:center;
-            margin-bottom:16px; padding-bottom:10px; border-bottom:3px solid #222;">
+            margin-bottom:16px; padding-bottom:10px; border-bottom:3px solid #1f2937;">
             <div>
-                <h1 style="font-size:18px; font-weight:bold;">🗓 Calendario de Estudio</h1>
-                <div style="font-size:11px; color:#888; margin-top:3px;">
-                    Revisión ${plan.revision} · Generado el ${new Date().toLocaleDateString('es-ES',
-                        {weekday:'long', day:'numeric', month:'long', year:'numeric'})}
+                <h1 style="font-size:18px; font-weight:bold;">Calendario de Estudio</h1>
+                <div style="font-size:11px; color:#64748b; margin-top:3px;">
+                    Revisión ${escapeHtml(plan.revision)} · Generado el ${escapeHtml(new Date().toLocaleDateString('es-ES',
+                        {weekday:'long', day:'numeric', month:'long', year:'numeric'}))}
                     · ${meses.length} ${meses.length === 1 ? 'mes' : 'meses'}
                 </div>
             </div>
@@ -2022,17 +2046,17 @@ function exportarCalendarioPDF() {
 
         ${leyendaAsigs ? `
         <div style="margin-bottom:14px; padding:8px 12px; background:#f9f9f9;
-            border:1px solid var(--text-main); border-radius:6px; font-size:11px;">
-            <strong style="display:block; margin-bottom:5px; color:var(--surface-4);">Asignaturas:</strong>
+            border:1px solid #cbd5e1; border-radius:6px; font-size:11px;">
+            <strong style="display:block; margin-bottom:5px; color:#475569;">Asignaturas:</strong>
             <div style="display:flex; flex-wrap:wrap;">${leyendaAsigs}</div>
         </div>` : ''}
 
         <div style="margin-bottom:14px; padding:6px 12px; background:#f9f9f9;
-            border:1px solid var(--text-main); border-radius:6px; font-size:10px; color:#777;">
+            border:1px solid #cbd5e1; border-radius:6px; font-size:10px; color:#475569;">
             <strong>Tipos de sesión:</strong> ${leyendaTipos}
             &nbsp;·&nbsp;
-            ⚑ Día de examen &nbsp;·&nbsp;
-            🍅 Pomodoros asignados
+            [EX] Día de examen &nbsp;·&nbsp;
+            Np Pomodoros asignados
         </div>
 
         ${mesesHTML}

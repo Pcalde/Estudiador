@@ -4,6 +4,25 @@
 
 const UIStudy = (() => {
 
+    const MODO_LABELS = {
+        aleatorio: 'Aleatorio',
+        secuencial_retraso: 'Sec. Retraso',
+        secuencial_puro: 'Sec. Puro',
+        anki: 'Anki',
+        montecarlo: 'Máx. Utilidad'
+    };
+
+    function _formatInterval(dias) {
+        const d = Number(dias) || 0;
+        if (d <= 0) return 'Hoy';
+        if (d === 1) return '1 d';
+        if (d < 30) return `${d} d`;
+        const meses = Math.round(d / 30);
+        if (meses < 12) return `${meses} mes${meses === 1 ? '' : 'es'}`;
+        const anios = (d / 365).toFixed(1).replace(/\.0$/, '');
+        return `${anios} a`;
+    }
+
     function getEstadoFiltros() {
         return {
             hoy:               document.getElementById('check-filtro-hoy')?.checked,
@@ -19,29 +38,68 @@ const UIStudy = (() => {
         };
     }
 
+    function _renderActiveFilterChips(filtros, modoEstudio) {
+        const bar = document.getElementById('active-filters-bar');
+        if (!bar) return;
+        const chips = [];
+
+        if (modoEstudio === 'montecarlo') {
+            chips.push({ key: 'mode', label: 'Modo: Máx. Utilidad' });
+        } else {
+            if (filtros.hoy) chips.push({ key: 'hoy', label: 'Pendientes hoy' });
+            if (filtros.nuevas) chips.push({ key: 'nuevas', label: 'Nunca repasadas' });
+            if (filtros.tema && filtros.temaVal) chips.push({ key: 'tema', label: `Temas: ${filtros.temaVal}` });
+            if (filtros.rango && filtros.rangoVal) chips.push({ key: 'rango', label: `Rango: ${filtros.rangoVal}` });
+            if (filtros.tipo && filtros.tiposSeleccionados?.length) chips.push({ key: 'tipo', label: `Tipos (${filtros.tiposSeleccionados.length})` });
+            if (filtros.dificultad && filtros.difsActivas?.length) chips.push({ key: 'dificultad', label: `FSRS (${filtros.difsActivas.length})` });
+        }
+
+        if (!chips.length) {
+            bar.hidden = true;
+            bar.innerHTML = '';
+            return;
+        }
+        bar.hidden = false;
+        bar.innerHTML = chips.map(c => `
+            <span class="filter-chip">
+                <span>${escapeHtml(c.label)}</span>
+                <button type="button" data-action="quitarFiltro" data-key="${escapeHtml(c.key)}" title="Quitar filtro" aria-label="Quitar ${escapeHtml(c.label)}">
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                </button>
+            </span>`).join('');
+    }
+
     function renderEstadoFiltros(filtros, totalTarjetas, isSecuencial) {
-    const icon  = document.getElementById('filtros-icon');
-    const count = document.getElementById('contador-filtro');
-    if (!icon || !count) return;
+        const icon  = document.getElementById('filtros-icon');
+        const count = document.getElementById('contador-filtro');
+        const modalCount = document.getElementById('contador-filtro-modal');
+        if (modalCount) modalCount.innerText = `${totalTarjetas} tarjetas`;
 
-    const hayFiltros = filtros.hoy || filtros.nuevas || filtros.tema || 
-                       filtros.rango || filtros.tipo || filtros.dificultad;
+        const modoEstudio = State.get('modoEstudio') || 'aleatorio';
+        const modeLabel = document.getElementById('label-modo-estudio');
+        if (modeLabel) modeLabel.textContent = MODO_LABELS[modoEstudio] || 'Aleatorio';
 
-    icon.style.color = hayFiltros ? 'var(--status-green)' : 'var(--status-red)';
-    count.innerText  = `${totalTarjetas} tarjetas`;
+        _renderActiveFilterChips(filtros || {}, modoEstudio);
 
-    const btnFiltros = document.getElementById('btn-filtros-dropdown');
-    if (btnFiltros) {
-        btnFiltros.style.borderColor = hayFiltros ? 'var(--status-green)' : '';
-        btnFiltros.style.color       = hayFiltros ? 'var(--status-green)' : '';
+        if (!icon || !count) return;
+        const hayFiltros = !!(filtros?.hoy || filtros?.nuevas || filtros?.tema ||
+                           filtros?.rango || filtros?.tipo || filtros?.dificultad);
+
+        icon.style.color = hayFiltros ? 'var(--status-green-text)' : 'var(--status-red-text)';
+        count.innerText  = `${totalTarjetas} tarjetas`;
+
+        const btnFiltros = document.getElementById('btn-filtros-dropdown');
+        if (btnFiltros) {
+            btnFiltros.style.borderColor = hayFiltros ? 'var(--status-green)' : '';
+            btnFiltros.style.color       = hayFiltros ? 'var(--status-green-text)' : '';
+        }
+
+        const btnSeq = document.getElementById('btn-modo-secuencial');
+        if (btnSeq) {
+            btnSeq.style.color       = isSecuencial ? 'var(--status-green-text)' : 'var(--text-muted)';
+            btnSeq.style.borderColor = isSecuencial ? 'var(--status-green)' : 'var(--border)';
+        }
     }
-
-    const btnSeq = document.getElementById('btn-modo-secuencial');
-    if (btnSeq) {
-        btnSeq.style.color       = isSecuencial ? 'var(--status-green)' : 'var(--text-muted)';
-        btnSeq.style.borderColor = isSecuencial ? 'var(--status-green)' : 'var(--border)';
-    }
-}
 
     function renderizarConceptoActual(tarjeta, modoLec, tiposConfig = {}) {
         if (!tarjeta) return;
@@ -52,30 +110,36 @@ const UIStudy = (() => {
 
         if (tit) {
             tit.style.color = colorTipo;
-            tit.innerHTML   = `<span style="font-size:0.6em;opacity:0.8;text-transform:uppercase;display:block;margin-bottom:5px;">${escapeHtml(tipo)}</span>${escapeHtml(tarjeta.Titulo || '')}`;
+            tit.innerHTML   = `<span style="font-size:0.6em;opacity:0.85;text-transform:uppercase;display:block;margin-bottom:5px;">${escapeHtml(tipo)}</span>${escapeHtml(tarjeta.Titulo || '')}`;
         }
 
         const cont = document.getElementById('concepto-contenido');
         if (cont) {
-            cont.innerHTML = typeof Parser !== 'undefined'
+            const rawHtml = typeof Parser !== 'undefined'
                 ? Parser.sanearLatex(tarjeta.Contenido)
                 : tarjeta.Contenido;
+            cont.innerHTML = typeof window.sanitizeStudyHtml === 'function'
+                ? window.sanitizeStudyHtml(rawHtml)
+                : rawHtml;
         }
 
         const metaTema = document.getElementById('meta-tema');
-        if (metaTema) metaTema.innerText = `Tema ${tarjeta.Tema}`;
+        if (metaTema) metaTema.innerText = `Tema ${tarjeta.Tema ?? '-'}`;
 
-        const fElem  = document.getElementById('meta-fecha');
-        const hoyVal = fechaValor(getFechaHoy());
-        const proxVal = fechaValor(tarjeta.ProximoRepaso);
+        const fElem   = document.getElementById('meta-fecha');
+        const hoyVal  = fechaValor(getFechaHoy());
+        const proxVal = tarjeta.ProximoRepaso ? fechaValor(tarjeta.ProximoRepaso) : 0;
 
         if (fElem) {
-            if (proxVal < hoyVal) {
+            if (!tarjeta.UltimoRepaso && (!tarjeta.ProximoRepaso || tarjeta.fsrs_state === 'new')) {
+                fElem.innerText   = 'Nueva';
+                fElem.style.color = 'var(--status-blue-text)';
+            } else if (proxVal && proxVal < hoyVal) {
                 fElem.innerText   = 'Retraso: ' + formatDateForUI(tarjeta.ProximoRepaso);
-                fElem.style.color = 'var(--status-red)';
-            } else if (proxVal === hoyVal) {
+                fElem.style.color = 'var(--status-red-text)';
+            } else if (!proxVal || proxVal === hoyVal) {
                 fElem.innerText   = 'Hoy';
-                fElem.style.color = 'var(--status-yellow)';
+                fElem.style.color = 'var(--status-yellow-text)';
             } else {
                 fElem.innerText   = 'Adelanto: ' + formatDateForUI(tarjeta.ProximoRepaso);
                 fElem.style.color = 'var(--text-muted)';
@@ -95,14 +159,15 @@ const UIStudy = (() => {
             btnOcultar?.classList.add('hidden');
         }
 
-        // FIX ARQUITECTÓNICO: Encolamiento atómico de MathJax (previene colisiones DOM y fallos replaceChild)
+        renderBotonesDificultad(State.get('modoEstudio') || 'aleatorio', tarjeta);
+
         if (typeof MathJax !== 'undefined' && MathJax.typesetPromise) {
             const target = document.getElementById('study-card');
             if (target) {
                 MathJax.startup = MathJax.startup || {};
                 MathJax.startup.promise = (MathJax.startup.promise || Promise.resolve())
                     .then(() => {
-                        MathJax.typesetClear([target]);
+                        MathJax.typesetClear?.([target]);
                         return MathJax.typesetPromise([target]);
                     })
                     .catch(err => {
@@ -113,30 +178,44 @@ const UIStudy = (() => {
     }
 
     function renderControlesModoEstudio(isSecuencial) {
-        const btnPrev     = document.getElementById('btn-prev');
-        const btnNextText = document.getElementById('btn-next-text');
+        const btnPrev      = document.getElementById('btn-prev');
+        const btnNextText  = document.getElementById('btn-next-text');
         const nextShortcut = document.getElementById('next-shortcut');
 
         if (isSecuencial) {
             btnPrev?.classList.remove('hidden');
-            if (btnNextText)  btnNextText.innerText   = 'Siguiente';
-            if (nextShortcut) nextShortcut.innerText  = '[→]';
+            if (btnNextText)  btnNextText.innerText  = 'Siguiente';
+            if (nextShortcut) nextShortcut.innerText = '[→]';
         } else {
             btnPrev?.classList.add('hidden');
-            if (btnNextText)  btnNextText.innerText   = 'Siguiente (Random)';
-            if (nextShortcut) nextShortcut.innerText  = '[→]';
+            if (btnNextText)  btnNextText.innerText  = 'Siguiente (Random)';
+            if (nextShortcut) nextShortcut.innerText = '[→]';
         }
     }
 
-    function renderBotonesDificultad(modoEstudio) {
+    function renderBotonesDificultad(modoEstudio, tarjeta = null) {
         const esAnki = modoEstudio === 'anki';
-        const config = esAnki
-            ? [['1', 'Graduar'], ['2', '10 min'], ['3', '6 min'], ['4', '1 min']]
-            : [['1', 'Fácil'],  ['2', 'Bien'],   ['3', 'Difícil'], ['4', 'Mal']];
+        let config = esAnki
+            ? [['1', 'Graduar', 'FSRS'], ['2', '10 min', 'Paso'], ['3', '6 min', 'Paso'], ['4', '1 min', 'Paso']]
+            : [['1', 'Fácil', ''], ['2', 'Bien', ''], ['3', 'Difícil', ''], ['4', 'Mal', '']];
+
+        if (!esAnki && tarjeta && typeof Scheduler !== 'undefined' && typeof Scheduler.previstaIntervalos === 'function') {
+            try {
+                const prevs = Scheduler.previstaIntervalos(tarjeta);
+                config = config.map((row, idx) => {
+                    if (idx === 3) return [row[0], row[1], 'Hoy'];
+                    const dias = prevs[idx]?.intervalDias;
+                    return [row[0], row[1], dias != null ? _formatInterval(dias) : ''];
+                });
+            } catch (_) { /* Fallback sin intervalos */ }
+        }
+
         const ids = ['btn-procesarrepaso', 'btn-procesarrepaso-2', 'btn-procesarrepaso-3', 'btn-procesarrepaso-4'];
         ids.forEach((id, i) => {
             const el = document.getElementById(id);
-            if (el) el.innerHTML = `${config[i][0]}<br><span style="font-size:0.7em">${config[i][1]}</span>`;
+            if (!el) return;
+            const [num, lbl, intv] = config[i];
+            el.innerHTML = `<span class="dif-key">${num}</span><span class="dif-label">${escapeHtml(lbl)}</span><span class="dif-interval">${escapeHtml(intv)}</span>`;
         });
     }
 

@@ -211,42 +211,102 @@ const UISidebar = (() => {
         renderizarArbolAsignaturas(bibData, config, asigActual);
     }
 
-    function actualizarListaProyectos(projects) {
-        const l   = document.getElementById('lista-proyectos');
-        const sel = document.getElementById('new-task-project');
-        if (!l || !sel) return;
+    function actualizarListaProyectos(projects, tasks = []) {
+        const l         = document.getElementById('lista-proyectos');
+        const sel       = document.getElementById('new-task-project');
+        const filterSel = document.getElementById('task-filter-project');
+        if (!l) return;
 
-        l.innerHTML   = '';
-        sel.innerHTML = '<option value="">Sin proyecto (General)</option>';
+        l.innerHTML = '';
+        if (sel)       sel.innerHTML = '<option value="">Sin proyecto (Independiente)</option>';
+        if (filterSel) {
+            const prevFilter = filterSel.value;
+            filterSel.innerHTML = '<option value="">Todos los proyectos</option>';
+            projects.forEach(p => {
+                if (!p || typeof p === 'string') return;
+                const opt = document.createElement('option');
+                opt.value = p.id || p.nombre;
+                opt.textContent = p.nombre;
+                filterSel.appendChild(opt);
+            });
+            if ([...filterSel.options].some(o => o.value === prevFilter)) filterSel.value = prevFilter;
+        }
 
         const fragmentL   = document.createDocumentFragment();
         const fragmentSel = document.createDocumentFragment();
 
+        const activas = [];
+        const archivadas = [];
         projects.forEach((p, i) => {
-            const pNombre = typeof p === 'string' ? p : p.nombre;
+            if (!p) return;
+            if (typeof p === 'object' && p.archivado) archivadas.push({ p, i });
+            else activas.push({ p, i });
+        });
+
+        const renderProjItem = ({ p, i }, isArchived) => {
+            const pId     = typeof p === 'object' ? (p.id || '') : '';
+            const pNombre = typeof p === 'string' ? p : (p.nombre || 'Proyecto');
             const pAsig   = (typeof p === 'object' && p.asignatura) ? p.asignatura : '';
-            const color   = pAsig ? window.getColorAsignatura(pAsig) : window.getColorAsignatura(pNombre);
+            const pGoal   = (typeof p === 'object' && p.objetivoPomos) ? Number(p.objetivoPomos) : 0;
+            const color   = (typeof p === 'object' && p.color)
+                ? p.color
+                : (pAsig ? window.getColorAsignatura(pAsig) : window.getColorAsignatura(pNombre));
+
+            const projTasks = (tasks || []).filter(t => t && ((pId && t.projectId === pId) ||
+                (!t.projectId && (t.text || '').includes(`[${pNombre}`))
+            ));
+            const donePomos = projTasks.reduce((s, t) => s + (Number(t.completed) || 0), 0);
+            const estPomos  = projTasks.reduce((s, t) => s + (Number(t.est) || 1), 0);
+            const targetPomos = Math.max(pGoal, estPomos);
+            const pct = targetPomos > 0 ? Math.min(100, Math.round((donePomos / targetPomos) * 100)) : 0;
 
             const li = document.createElement('li');
-            li.className = 'asig-item';
+            li.className = 'asig-item project-item' + (isArchived ? ' is-archived' : '');
             li.style.setProperty('--dynamic-color', color);
             li.innerHTML = `
-                <span style="font-size:0.9em;">
-                    ${escapeHtml(pNombre)}
-                    <i style="color:var(--text-subtle);font-size:0.8em;">${pAsig ? '[' + escapeHtml(pAsig) + ']' : ''}</i>
-                </span>
-                <div class="asig-actions">
-                    <button class="btn-mini" data-action="borrarProyecto" data-idx="${i}">✕</button>
-                </div>`;
-            fragmentL.appendChild(li);
+                <button type="button" class="project-item-main" data-action="abrirProyectoPomo" data-idx="${i}" title="Abrir tareas de ${escapeHtml(pNombre)}">
+                    <div class="project-item-top">
+                        <span class="project-item-name">${escapeHtml(pNombre)}</span>
+                    </div>
+                    <div class="project-item-meta">
+                        <span class="project-item-tag">${pAsig ? escapeHtml(pAsig) : 'Independiente'}</span>
+                        <span>${targetPomos > 0 ? `${donePomos}/${targetPomos}` : `${projTasks.length} t`}</span>
+                    </div>
+                    ${targetPomos > 0 ? `<div class="project-item-progress-track"><div class="project-item-progress-fill" style="width:${pct}%"></div></div>` : ''}
+                </button>
+                <details class="sidebar-actions">
+                    <summary aria-label="Opciones de ${escapeHtml(pNombre)}" title="Opciones del proyecto">
+                        <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                    </summary>
+                    <button type="button" data-action="nuevaTareaProyecto" data-idx="${i}">Añadir tarea</button>
+                    <button type="button" data-action="editarProyecto" data-idx="${i}">Editar</button>
+                    <button type="button" data-action="archivarProyecto" data-idx="${i}">${isArchived ? 'Desarchivar' : 'Archivar'}</button>
+                    <button type="button" data-action="borrarProyecto" data-idx="${i}">Eliminar</button>
+                </details>`;
+            return li;
+        };
 
-            const valorGuardado = pAsig ? `${pNombre} : ${pAsig}` : pNombre;
-            const textoVisible  = pAsig ? `${pNombre} (de ${pAsig})` : pNombre;
-            const opt           = document.createElement('option');
-            opt.value           = valorGuardado;
-            opt.textContent     = textoVisible;
-            fragmentSel.appendChild(opt);
-        });
+        activas.forEach(entry => fragmentL.appendChild(renderProjItem(entry, false)));
+        if (archivadas.length > 0) {
+            const sep = document.createElement('li');
+            sep.className = 'separador-archivadas';
+            sep.innerHTML = `<span><i class="fa-solid fa-box-archive" style="margin-right:6px;"></i>ARCHIVADOS (${archivadas.length})</span>`;
+            fragmentL.appendChild(sep);
+            archivadas.forEach(entry => fragmentL.appendChild(renderProjItem(entry, true)));
+        }
+
+        if (sel) {
+            activas.forEach(({ p }) => {
+                const pId     = typeof p === 'object' ? (p.id || '') : '';
+                const pNombre = typeof p === 'string' ? p : (p.nombre || '');
+                const pAsig   = (typeof p === 'object' && p.asignatura) ? p.asignatura : '';
+                const opt = document.createElement('option');
+                opt.value = pId || (pAsig ? `${pNombre} : ${pAsig}` : pNombre);
+                opt.textContent = pAsig ? `${pNombre} (${pAsig})` : pNombre;
+                fragmentSel.appendChild(opt);
+            });
+            sel.appendChild(fragmentSel);
+        }
 
         if (!projects.length) {
             const empty = document.createElement('li');
@@ -255,7 +315,6 @@ const UISidebar = (() => {
             fragmentL.appendChild(empty);
         }
         l.appendChild(fragmentL);
-        sel.appendChild(fragmentSel);
     }
 
     function renderRecursos(asigActual, recursos, slots) {
@@ -280,7 +339,7 @@ const UISidebar = (() => {
 
             const safeNombre = escapeHtml(nombreLibro);
             div.innerHTML = `
-                <span>${isLoaded ? '📖' : '📥'} ${safeNombre}</span>
+                <span><i class="fa-solid ${isLoaded ? 'fa-book-open' : 'fa-file-import'}" aria-hidden="true"></i> ${safeNombre}</span>
                 <button class="slot-del-btn" data-action="borrarSlot" data-idx="${index}" title="Olvidar referencia">✕</button>`;
             contenedor.appendChild(div);
         });

@@ -5,10 +5,16 @@
 const UISettings = (() => {
 
     function abrirAjustes(apiKey, isLocal, proxyUrl, fbConfig, currentModel) {
-    if (typeof UI !== 'undefined' && UI.ocultarTodo) UI.ocultarTodo();
     const modal = document.getElementById('ajustes-modal');
     if (!modal) return;
     modal.classList.remove('hidden');
+    if (typeof State !== 'undefined') {
+        const prev = State.get('currentContext');
+        if (prev !== 'settings') modal.dataset.prevContext = prev || '';
+        State.set('currentContext', 'settings');
+    }
+    const activeTab = document.querySelector('.stab.stab-active')?.getAttribute('data-stab') || 'tab-horario';
+    _actualizarVisibilidadGuardarAjustes(activeTab);
 
     const f = (id) => document.getElementById(id);
     
@@ -87,8 +93,23 @@ const UISettings = (() => {
         }
     }
 
+    function _actualizarVisibilidadGuardarAjustes(tabId) {
+        const saveBtn = document.getElementById('btn-guardarajustes');
+        if (!saveBtn) return;
+        const autoSaveOrInfoTabs = new Set(['tab-sonido', 'tab-cuenta', 'tab-datos', 'tab-info']);
+        const hide = autoSaveOrInfoTabs.has(tabId);
+        saveBtn.parentElement.style.display = hide ? 'none' : 'flex';
+    }
+
     function cerrarAjustes() {
-        document.getElementById('ajustes-modal')?.classList.add('hidden');
+        const modal = document.getElementById('ajustes-modal');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        if (typeof State !== 'undefined' && State.get('currentContext') === 'settings') {
+            const asigActual = State.get('nombreAsignaturaActual');
+            const prev = modal.dataset.prevContext;
+            State.set('currentContext', prev && prev !== 'settings' ? prev : (asigActual ? 'study' : 'welcome'));
+        }
     }
 
     function renderModelosGroq() {
@@ -120,6 +141,7 @@ const UISettings = (() => {
 
         const panelActivo = document.getElementById(tabId);
         if (panelActivo) { panelActivo.classList.remove('hidden'); panelActivo.style.display = ''; }
+        _actualizarVisibilidadGuardarAjustes(tabId);
     }
 
     function getAjustesData(clavesAsignaturas = []) {
@@ -202,9 +224,9 @@ const UISettings = (() => {
                 const horas = horario[asig][i];
                 if (horas > 0) {
                     const tag = document.createElement('div');
-                    tag.className           = 'mini-subject-tag';
+                    tag.className             = 'mini-subject-tag';
                     tag.style.backgroundColor = getColorAsignatura(asig);
-                    tag.innerText           = `${asig} (${horas}🍅)`;
+                    tag.innerHTML             = `${escapeHtml(asig)} (${escapeHtml(String(horas))}<i class="fa-solid fa-stopwatch" style="margin-left:2px;font-size:0.85em;" aria-hidden="true"></i>)`;
                     content.appendChild(tag);
                 }
             });
@@ -243,8 +265,17 @@ const UISettings = (() => {
             colorIn.id    = `color-input-${k}`;
             colorIn.style.cssText = 'border:none;width:35px;height:30px;cursor:pointer;background:none;padding:0;';
 
-            colorIn.oninput  = (e) => textIn.value = e.target.value.toUpperCase();
-            textIn.onchange  = (e) => { if (e.target.value.startsWith('#')) colorIn.value = e.target.value; };
+            colorIn.oninput  = (e) => { textIn.value = e.target.value.toUpperCase(); textIn.style.borderColor = 'var(--border)'; };
+            textIn.onchange  = (e) => {
+                const v = e.target.value.trim();
+                if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+                    colorIn.value = v;
+                    textIn.style.borderColor = 'var(--border)';
+                } else {
+                    textIn.value = colorIn.value.toUpperCase();
+                    textIn.style.borderColor = 'var(--status-red)';
+                }
+            };
 
             wrapper.appendChild(textIn);
             wrapper.appendChild(colorIn);
@@ -255,7 +286,9 @@ const UISettings = (() => {
     }
 
     function renderApariencia(visualTheme, clickEffect) {
-        document.body.className = '';
+        // Cambiar apariencia no debe borrar clases de navegación o estado de la app.
+        [...document.body.classList].filter(name=>name.startsWith('style-') || name.startsWith('click-'))
+            .forEach(name=>document.body.classList.remove(name));
         document.body.classList.add(visualTheme, clickEffect);
         const selTheme = document.getElementById('set-visual-theme');
         const selClick = document.getElementById('set-click-effect');

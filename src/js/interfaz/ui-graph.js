@@ -5,8 +5,10 @@ const UIGraph = (() => {
     let _preview = null, _selected = null, _connectFrom = null, _pathFrom = null;
     let _mode = 'normal', _emphasis = null, _hiddenTypes = new Set(), _fsrs = false;
     let _searchBound = false, _toolbarBound = false, _showIslands = true;
+    let _subLevel = 2, _islandGroups = [], _subMembership = new Map(), _partitionKey = null, _islandNames = {};
+    const _subLevels = ['Desactivada', 'Baja', 'Equilibrada', 'Alta', 'Muy alta'];
     const $ = id => document.getElementById(id);
-    const _css = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+    const _css = (name, fallback) => typeof themeColor==='function' ? themeColor(name) : getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
     const _escaped = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const _plain = s => String(s || '(sin título)').replace(/\$\$?/g, '')
@@ -35,8 +37,13 @@ const UIGraph = (() => {
             title: undefined,
             opacity: emph ? 1 : .24, x: n.x, y: n.y };
     }
+    const _subColor = () => _css('--graph-subisland-edge', _css('--status-yellow','#cdcd00'));
+    function _isCrossSub(e) {
+        const a = _subMembership.get(String(e.source)), b = _subMembership.get(String(e.target));
+        return _showIslands && _subLevel > 0 && a && b && a.island === b.island && a.group !== b.group;
+    }
     function _toEdge(e) {
-        const foreground = _css('--text-main', '#ddd'), muted = _css('--border-light', '#555');
+        const foreground = _css('--text-main', '#ddd'), cross = _isCrossSub(e), muted = cross ? _subColor() : _css('--border-light', '#555');
         const active = !_emphasis || _emphasis.edges.includes(String(e.id));
         const text = String(e.label || '').trim();
         const font = { color: active ? foreground : _css('--text-subtle', '#666'), size: 11,
@@ -47,7 +54,7 @@ const UIGraph = (() => {
             arrows: { to: { enabled: true, scaleFactor: .8 } },
             color: { color: active ? muted : _css('--border', '#333'),
                 highlight: _css('--accent', '#4caf50'), hover: muted, opacity: active ? 1 : .13 },
-            font, dashes: e.reviewed === false, width: active ? 1.7 : 1,
+            font, dashes: e.reviewed === false, width: active ? (cross ? 2.7 : 1.7) : 1,
             smooth: { type: 'continuous', roundness: .4 } };
     }
     function _visible() {
@@ -59,6 +66,7 @@ const UIGraph = (() => {
     function _redraw(fit = false) {
         if (!_network) return;
         const { nodes, edges } = _visible();
+        _updatePartition();
         _hideTooltip();
         _network.setData({ nodes: new vis.DataSet(nodes.map(_toNode)), edges: new vis.DataSet(edges.map(_toEdge)) });
         if (fit && nodes.length) _network.fit({ animation: false });
@@ -212,35 +220,71 @@ const UIGraph = (() => {
             button.classList.add(button.classList.contains('graph-primary') ? 'btn-next' : 'btn-reveal');
         });
     }
-    // Dibujar detrás de los nodos una frontera por cada componente conexa débil.
-    function _drawIslandBorders(ctx) {
-        if (!_showIslands || !_network || typeof GraphLayout === 'undefined') return;
-        const visible=_visible();
-        const components=GraphLayout.components(visible.nodes,visible.edges);
-        if(!components.length)return;
+    // La partición se calcula sobre el mapa completo, no sobre el filtro visible.
+    // No se ejecuta Louvain durante el arrastre, zoom ni cada frame de Vis.js.
+    function _updatePartition() {
+        if(typeof GraphLayout === 'undefined') return;
+        const signature = JSON.stringify([_subLevel, _allNodes.map(n=>String(n.id)),
+            _allEdges.map(e=>[String(e.source),String(e.target)])]);
+        if(signature!==_partitionKey){
+            _islandGroups=GraphLayout.subislands(_allNodes,_allEdges,{level:_subLevel});
+            _subMembership=new Map();
+            _islandGroups.forEach((island,i)=>island.groups.forEach((group,j)=>group.forEach(n=>
+                _subMembership.set(String(n.id),{island:i,group:j}))));
+            _partitionKey=signature;
+        }
+        _islandNames=_cb.onGetIslandNames?.()||{};
+        const info=$('graph-subisland-count');
+        if(info) {
+            const count=_islandGroups.reduce((n,i)=>n+(i.groups.length>1?i.groups.length:0),0);
+            const islands=_islandGroups.filter(i=>i.nodes.length>1).length;
+            info.textContent=`${islands} ${islands===1?'isla':'islas'} · ${count} ${count===1?'subisla':'subislas'}`;
+        }
+    }
+    function _boundaryFrames(nodes) {
+        if(!_showIslands || !_network)return [];
+        const ids=new Set(nodes.map(n=>String(n.id))), frames=[];
+        const names=_islandNames;
         const palette=[_css('--accent','#4caf50'),_css('--status-blue','#256ca5'),
             _css('--status-green','#4caf50'),_css('--status-yellow','#cdcd00')];
+        const childPalette=[_css('--status-blue','#256ca5'),_css('--accent','#4caf50'),
+            _css('--status-yellow','#cdcd00'),_css('--text-muted','#888')];
+        function frame(group,pad,color,label,sub){
+            const visible=group.filter(n=>ids.has(String(n.id)));
+            if(visible.length<2)return;
+            const boxes=visible.map(n=>_network.getBoundingBox(n.id)).filter(b=>b&&[b.left,b.right,b.top,b.bottom].every(Number.isFinite));
+            if(boxes.length<2)return;
+            const left=Math.min(...boxes.map(b=>b.left))-pad, right=Math.max(...boxes.map(b=>b.right))+pad,
+                top=Math.min(...boxes.map(b=>b.top))-pad, bottom=Math.max(...boxes.map(b=>b.bottom))+pad;
+            frames.push({left,right,top,bottom,color,label:label+(visible.length===group.length?` · ${group.length}`:` · ${visible.length}/${group.length}`),sub});
+        }
+        _islandGroups.forEach((island,i)=>{
+            const name=island.nodes.map(n=>names[String(n.id)]).find(n=>typeof n==='string'&&n.trim());
+            const split=island.groups.length>1;
+            frame(island.nodes,split?60:48,palette[i%palette.length],name||`Isla ${i+1}`,false);
+            if(split)island.groups.forEach((g,j)=>frame(g,28,childPalette[j%childPalette.length],`Subisla ${i+1}.${j+1}`,true));
+        });
+        return frames;
+    }
+    function _drawIslandBorders(ctx) {
+        if(!_showIslands||!_network)return;
+        const frames=_boundaryFrames(_visible().nodes);
         ctx.save();
-        components.forEach((group,index)=>{
-            if(group.length<2)return;
-            const boxes=group.map(n=>_network.getBoundingBox(n.id));
-            const pad=48, left=Math.min(...boxes.map(b=>b.left))-pad,
-                right=Math.max(...boxes.map(b=>b.right))+pad,
-                top=Math.min(...boxes.map(b=>b.top))-pad,
-                bottom=Math.max(...boxes.map(b=>b.bottom))+pad;
-            const radius=26,color=palette[index%palette.length];
+        for(const f of frames){
+            const {left,right,top,bottom,color,sub}=f;
+            const radius=sub?12:26;
             ctx.beginPath();
             ctx.moveTo(left+radius,top);ctx.lineTo(right-radius,top);
             ctx.quadraticCurveTo(right,top,right,top+radius);ctx.lineTo(right,bottom-radius);
             ctx.quadraticCurveTo(right,bottom,right-radius,bottom);ctx.lineTo(left+radius,bottom);
             ctx.quadraticCurveTo(left,bottom,left,bottom-radius);ctx.lineTo(left,top+radius);
             ctx.quadraticCurveTo(left,top,left+radius,top);ctx.closePath();
-            ctx.fillStyle=color;ctx.globalAlpha=.045;ctx.fill();
-            ctx.globalAlpha=.65;ctx.strokeStyle=color;ctx.lineWidth=1.7;
-            ctx.setLineDash([10,7]);ctx.stroke();ctx.setLineDash([]);
-            ctx.globalAlpha=.85;ctx.fillStyle=color;ctx.font='bold 13px sans-serif';
-            ctx.fillText(`Isla ${index+1} · ${group.length} nodos`,left+13,top+23);
-        });
+            ctx.fillStyle=color;ctx.globalAlpha=sub ? .065 : .035;ctx.fill();
+            ctx.globalAlpha=sub ? .48 : .7;ctx.strokeStyle=color;ctx.lineWidth=sub?1.2:1.7;
+            ctx.setLineDash(sub?[4,5]:[10,7]);ctx.stroke();ctx.setLineDash([]);
+            ctx.globalAlpha=.85;ctx.fillStyle=color;ctx.font=sub?'11px sans-serif':'bold 13px sans-serif';
+            ctx.fillText(f.label,left+12,top+(sub?16:22),Math.max(1,right-left-24));
+        }
         ctx.restore();
     }
     function _initNetwork() {
@@ -317,6 +361,15 @@ const UIGraph = (() => {
                 <div class="graph-menu-panel">
                     <div id="graph-filter-types"></div>
                     <label class="graph-checkline"><input type="checkbox" id="graph-show-islands" checked> Mostrar fronteras de islas conexas</label>
+                    <div class="graph-subisland-control">
+                        <label for="graph-subisland-level">Fragmentación visual <output id="graph-subisland-label">Equilibrada</output></label>
+                        <input id="graph-subisland-level" type="range" min="0" max="4" step="1" value="2" aria-label="Fragmentación de subislas">
+                        <div class="graph-subisland-scale"><span>Sin subislas</span><span>Más detalle</span></div>
+                        <p id="graph-subisland-count" class="graph-help" aria-live="polite"></p>
+                        <p class="graph-help">Las subislas son comunidades del grafo. Las flechas de otro color conectan subislas de la misma isla.</p>
+                        <button id="graph-layout-subislands">Reorganizar por subislas</button>
+                        <p class="graph-help">Reorganiza todo el mapa, incluidos los nodos ocultos. Puedes deshacerlo en Organizar.</p>
+                    </div>
                     <label class="graph-checkline"><input type="checkbox" id="graph-fsrs"> Mostrar progreso FSRS en el borde</label>
                     <p class="graph-help">FSRS: gris nuevo · rojo aprendizaje · amarillo consolidación · azul revisión · verde estable.</p>
                     <button id="graph-clear-emphasis" class="graph-secondary">Mostrar todo / quitar resaltado</button>
@@ -336,6 +389,7 @@ const UIGraph = (() => {
             <label class="graph-inline"><input id="graph-path-directed" type="checkbox" checked>Dirigido</label>
             <details class="graph-menu"><summary>Exportar / Importar</summary><div class="graph-menu-panel">
                 <button id="graph-export-text">Texto editable</button><button id="graph-import-text">Importar texto</button>
+                <button id="graph-export-ai">Copiar mapa para IA</button>
                 <button id="graph-export-svg">Imagen SVG</button><button id="graph-export-png">Imagen PNG</button>
             </div></details>
             <span id="graph-count" class="graph-small"></span>`;
@@ -352,11 +406,25 @@ const UIGraph = (() => {
             if (window.confirm(`¿Eliminar el mapa «${m.name}»? No se puede deshacer.`)) _cb.onDeleteMap?.(m.id);
         };
         $('graph-fsrs').onchange = e => { _fsrs = e.target.checked; _redraw(); };
-        $('graph-show-islands').onchange=e=>{_showIslands=e.target.checked;_network?.redraw();};
+        $('graph-show-islands').onchange=e=>{_showIslands=e.target.checked;_redraw();};
+        const slider=$('graph-subisland-level');
+        slider.oninput=()=>{$('graph-subisland-label').textContent=_subLevels[Number(slider.value)];};
+        slider.onchange=()=>{_subLevel=Number(slider.value);_redraw();};
+        $('graph-layout-subislands').onclick=()=>{
+            if(!_network||!_allNodes.length)return;
+            if(!_subLevel)return Toast.show('Activa la fragmentación para reorganizar por subislas.','info');
+            const boxes=_visible().nodes.map(n=>_network.getBoundingBox(n.id)).filter(Boolean);
+            const cellWidth=Math.max(320,...boxes.map(b=>b.right-b.left+90));
+            const cellHeight=Math.max(175,...boxes.map(b=>b.bottom-b.top+85));
+            const ok=_cb.onOrganize?.('subislands',_allNodes.map(n=>n.id),{level:_subLevel,cellWidth,cellHeight});
+            if(ok){_showIslands=true;$('graph-show-islands').checked=true;_redraw(true);_hint('Mapa reorganizado por subislas. Puedes deshacerlo en Organizar.');}
+            else _hint('No hay cambios de organización que aplicar.');
+        };
         const arrange=(type,criterion)=>{
-            const ids=_network?.getSelectedNodes() || [];
+            const selectedIds=_network?.getSelectedNodes() || [];
+            const ids=selectedIds.length ? selectedIds : _allNodes.map(n => n.id);
             const ok=_cb.onOrganize?.(type,ids,{criterion});
-            if(ok) { _network?.fit({animation:false}); _hint(`Organización aplicada a ${ids.length || 'todos los'} nodos.`); }
+            if(ok) { _network?.fit({animation:false}); _hint(`Organización aplicada a ${selectedIds.length || 'todos los'} nodos.`); }
         };
         $('graph-layout-grid').onclick=()=>arrange('grid');
         $('graph-layout-islands').onclick=()=>arrange('islands');
@@ -373,8 +441,52 @@ const UIGraph = (() => {
         $('graph-reset-highlight').onclick = () => { _emphasis = null; _setMode('normal'); _redraw(); _hint('Resaltado eliminado.'); };
         $('graph-export-text').onclick = () => _textDialog(false);
         $('graph-import-text').onclick = () => _textDialog(true);
+        $('graph-export-ai').onclick = async () => {
+            const md = _exportMarkdownParaIA();
+            if (!md) return Toast.show('No hay conceptos visibles en el mapa.', 'warning');
+            try {
+                await navigator.clipboard.writeText(md);
+                Toast.show('Resumen del mapa copiado para IA', 'success');
+            } catch (_) {
+                _textDialog(false);
+            }
+        };
         $('graph-export-svg').onclick = _exportSVG;
         $('graph-export-png').onclick = _exportPNG;
+        document.addEventListener('click', e => {
+            const modal = $('modal-graph');
+            if (!modal || modal.classList.contains('hidden')) return;
+            modal.querySelectorAll('details.graph-menu[open]').forEach(menu => {
+                if (!menu.contains(e.target) || e.target.closest('.graph-menu-panel button')) {
+                    menu.open = false;
+                }
+            });
+        });
+    }
+    function _exportMarkdownParaIA() {
+        const selectedIds = new Set((_network?.getSelectedNodes() || []).map(String));
+        const { nodes, edges } = _visible();
+        const subNodes = selectedIds.size ? nodes.filter(n => selectedIds.has(String(n.id))) : nodes;
+        if (!subNodes.length) return '';
+        const allowed = new Set(subNodes.map(n => String(n.id)));
+        const byId = new Map(subNodes.map(n => [String(n.id), n]));
+        const asig = _cb.onGetMap?.()?.name || State.get('nombreAsignaturaActual') || 'Mapa conceptual';
+        const lines = [`# ${asig}`, '', '## Conceptos'];
+        subNodes.forEach(n => {
+            const tipo = n.card?.Apartado ? `[${n.card.Apartado}] ` : '';
+            const tema = n.card?.Tema ? ` (Tema ${n.card.Tema})` : '';
+            lines.push(`- ${tipo}${_plain(n.card?.Titulo)}${tema}`);
+        });
+        const subEdges = edges.filter(e => allowed.has(String(e.source)) && allowed.has(String(e.target)));
+        if (subEdges.length) {
+            lines.push('', '## Relaciones');
+            subEdges.forEach(e => {
+                const a = _plain(byId.get(String(e.source))?.card?.Titulo);
+                const b = _plain(byId.get(String(e.target))?.card?.Titulo);
+                lines.push(`- ${a} --(${e.label || 'relacionado con'})--> ${b}`);
+            });
+        }
+        return lines.join('\n');
     }
     function _bindSearch() {
         if (_searchBound) return; _searchBound = true;
@@ -408,7 +520,10 @@ const UIGraph = (() => {
             const tema = document.createElement('input'); tema.type = 'number'; tema.min = '1'; tema.placeholder = 'Todos los temas';
             const tlabel = document.createElement('label'); tlabel.textContent = 'Tipo';
             const tipo = document.createElement('select');
-            for (const type of ['', 'Definición', 'Teorema', 'Proposición', 'Lema', 'Corolario', 'Demot', 'Demop', 'Demol', 'Ejercicio', 'Ejemplo'])
+            const baseTypes = ['Definición', 'Teorema', 'Proposición', 'Lema', 'Corolario', 'Axioma', 'Observación', 'Nota', 'Ejemplo', 'Ejercicio', 'Demot', 'Demop', 'Demol'];
+            const extraTypes = Object.keys(State.get('tiposTarjeta') || {});
+            const allTypes = ['', ...new Set([...baseTypes, ...extraTypes])];
+            for (const type of allTypes)
                 tipo.add(new Option(type || 'Todos los tipos', type));
             const actions = document.createElement('div'); actions.className = 'graph-actions';
             const cancel = document.createElement('button'); cancel.className = 'graph-secondary'; cancel.textContent = 'Cancelar'; cancel.onclick = close;
@@ -517,13 +632,19 @@ const UIGraph = (() => {
             minX = Math.min(minX, b.left); minY = Math.min(minY, b.top);
             maxX = Math.max(maxX, b.right); maxY = Math.max(maxY, b.bottom);
         }
-        const pad = 55, width = Math.max(200, maxX - minX + pad * 2), height = Math.max(120, maxY - minY + pad * 2);
+        const frames = _boundaryFrames(nodes);
+        const pad = 75, width = Math.max(200, maxX - minX + pad * 2), height = Math.max(120, maxY - minY + pad * 2);
         const fg = _css('--text-main', '#eee'), bg = _css('--bg-color', '#121212');
         const border = _css('--border-light', '#777');
         const content = [`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(width)}" height="${Math.ceil(height)}" viewBox="${minX-pad} ${minY-pad} ${width} ${height}">`,
             `<rect x="${minX-pad}" y="${minY-pad}" width="${width}" height="${height}" fill="${_escaped(bg)}"/>`,
-            `<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="none" stroke="${_escaped(border)}"/></marker></defs>`];
+            `<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="none" stroke="${_escaped(border)}"/></marker><marker id="subarrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="none" stroke="${_escaped(_subColor())}"/></marker></defs>`];
+        for(const f of frames){
+            content.push(`<rect x="${f.left}" y="${f.top}" width="${f.right-f.left}" height="${f.bottom-f.top}" rx="${f.sub?12:26}" fill="${_escaped(f.color)}" fill-opacity="${f.sub ? .065 : .035}" stroke="${_escaped(f.color)}" stroke-opacity="${f.sub ? .48 : .7}" stroke-width="${f.sub?1.2:1.7}" stroke-dasharray="${f.sub?'4 5':'10 7'}"/>`,
+                `<text x="${f.left+12}" y="${f.top+(f.sub?16:22)}" font-family="sans-serif" font-size="${f.sub?11:13}" fill="${_escaped(f.color)}">${_escaped(f.label)}</text>`);
+        }
         for (const e of edges) {
+            const cross=_isCrossSub(e), edgeColor=cross?_subColor():border;
             const from = positions[String(e.source)], to = positions[String(e.target)];
             if (!from || !to) continue;
             const label = String(e.label || '');
@@ -537,7 +658,7 @@ const UIGraph = (() => {
                 return { x:p.x+dx*t, y:p.y+dy*t };
             };
             const a = clipToEdge(from, to, sourceBox), b = clipToEdge(to, from, targetBox);
-            content.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${_escaped(border)}" stroke-width="1.6" ${e.reviewed === false ? 'stroke-dasharray="5 4"' : ''} marker-end="url(#arrow)"/>`);
+            content.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${_escaped(edgeColor)}" stroke-width="${cross?2.7:1.6}" ${e.reviewed === false ? 'stroke-dasharray="5 4"' : ''} marker-end="url(#${cross?'subarrow':'arrow'})"/>`);
             if (label) {
                 const tx = (from.x + to.x) / 2, ty = (from.y + to.y) / 2;
                 const length = Math.min(350, label.length * 6.4 + 12);
@@ -646,8 +767,10 @@ const UIGraph = (() => {
         for (const button of _preview.querySelectorAll('[data-rate]')) button.onclick = () => {
             _cb.onRateCard?.(id, Number(button.dataset.rate)); _preview.style.display = 'none';
         };
-        if (typeof MathJax !== 'undefined' && MathJax.typesetPromise)
+        if (typeof MathJax !== 'undefined' && MathJax.typesetPromise) {
+            MathJax.typesetClear?.([_preview]);
             MathJax.typesetPromise([_preview]).catch(() => {});
+        }
     }
     document.addEventListener('DOMContentLoaded', () => {
         _bindToolbar();

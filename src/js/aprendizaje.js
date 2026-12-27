@@ -138,14 +138,12 @@ const Aprendizaje = (() => {
         }
         return total;
     }
-    const fmt = ms => Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0');
     const el = id=>document.getElementById('apr-'+id);
     function pintar() {
         const display=el('resumen');
         if(!display) return;
         const id=tarjeta()?.id;
-        display.textContent=id==null ? 'Aprendizaje' :
-            (tramo?.id===id?'● ':'')+fmt(tiempo(id))+' · '+nivel(leer(id));
+        display.textContent = manual ? 'Registro manual' : id == null ? 'Aprendizaje' : nivel(leer(id));
     }
     function activar() {
         const evento=({keys})=>{
@@ -159,7 +157,6 @@ const Aprendizaje = (() => {
         window.addEventListener('pagehide',()=>cortar());
         window.addEventListener('pageshow',()=>sincronizar());
         setInterval(()=>{if(tramo) sincronizar();},15000);
-        setInterval(()=>{if(tramo) pintar();},1000);
         pintar();
     }
     return {leer, guardar, nivel, estimacion, calificar, puntuar, reloj, sincronizar, tiempo, corregir,

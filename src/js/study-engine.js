@@ -106,7 +106,7 @@ const StudyEngine = (() => {
                     const valB = b.ProximoRepaso ? window.fechaValor(b.ProximoRepaso) : 0;
                     return valA - valB; 
                 });
-            } else if (modoEstudio === 'secuencial_puro') {
+            } else if (modoEstudio === 'secuencial_puro' || (modoEstudio === 'anki' && isSecuencial)) {
                 // Orden natural
             } else {
                 for (let i = filtrados.length - 1; i > 0; i--) {
@@ -138,8 +138,9 @@ const StudyEngine = (() => {
         }
     }
     function setModoEstudio(modo) {
+        if (modo !== 'anki') State.set('ankiOrdenado', false);
         State.set('modoEstudio', modo);
-        State.set('modoSecuencial', modo !== 'aleatorio' && modo !== 'anki');
+        State.set('modoSecuencial', modo === 'anki' ? !!State.get('ankiOrdenado') : modo !== 'aleatorio');
 
         aplicarFiltros();
 
@@ -215,7 +216,9 @@ const StudyEngine = (() => {
         if (idxOriginal === -1) return;
 
         const result = Scheduler.calcularSiguienteRepasoAnki(concepto, calidad);
+        if (typeof Aprendizaje !== 'undefined' && result.graduado) Aprendizaje.calificar(concepto.id, result.tarjeta.Dificultad);
         const tarjetaActualizada = result.tarjeta;
+        if(typeof PlannerTracking!=='undefined') PlannerTracking.calificada?.(asigActual,concepto.id);
 
         State.batch(() => {
             biblioteca[asigActual][idxOriginal] = tarjetaActualizada;
@@ -272,7 +275,9 @@ const StudyEngine = (() => {
 
         if (idxOriginal === -1) return;
         const result = Scheduler.calcularSiguienteRepaso(concepto, calidad);
+        if (typeof Aprendizaje !== 'undefined') Aprendizaje.calificar(concepto.id, calidad);
         const tarjetaActualizada = result.tarjeta;
+        if(typeof PlannerTracking!=='undefined') PlannerTracking.calificada?.(asigActual,concepto.id);
         if (idxOriginal !== -1) {
             State.batch(() => {
                 // Actualizar DB en memoria
@@ -327,14 +332,33 @@ const StudyEngine = (() => {
 
     function toggleModoSecuencial(isSeq) {
         const seq = !!isSeq;
-        State.set('modoSecuencial', seq);
-        const modoActual = State.get('modoEstudio') || 'aleatorio';
-        if (seq && (modoActual === 'aleatorio' || modoActual === 'anki')) {
-            State.set('modoEstudio', 'secuencial_retraso');
-        } else if (!seq && (modoActual === 'secuencial_retraso' || modoActual === 'secuencial_puro' || modoActual === 'montecarlo')) {
-            State.set('modoEstudio', 'aleatorio');
+        if (State.get('modoEstudio') !== 'anki') {
+            setModoEstudio(seq ? 'secuencial_puro' : 'aleatorio');
+            return;
         }
-        aplicarFiltros();
+        // Reordenar solo las tarjetas aún en la sesión. No reincorporar graduadas.
+        const cola = [...(State.get('colaEstudio') || [])];
+        const actual = cola[State.get('indiceNavegacion')];
+        if (seq) {
+            const origen = State.get('biblioteca')[State.get('nombreAsignaturaActual')] || [];
+            const orden = new Map(origen.map((c,i) => [c.id, i]));
+            cola.sort((a,b) => orden.get(a.id) - orden.get(b.id));
+        } else {
+            for (let i = cola.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [cola[i], cola[j]] = [cola[j], cola[i]];
+            }
+        }
+        State.batch(() => {
+            State.set('ankiOrdenado', seq);
+            State.set('modoSecuencial', seq);
+            State.set('colaEstudio', cola);
+            State.set('indiceNavegacion', cola.indexOf(actual));
+        });
+        if (seq || !actual) seleccionarAnki(-1);
+        if (typeof Toast !== 'undefined') Toast.show(seq ? 'Anki · En orden del temario' : 'Anki · Orden aleatorio', 'info', 1800);
+        const label = document.getElementById('label-modo-estudio');
+        if (label) label.textContent = seq ? 'Anki · Sec. puro' : 'Anki';
     }
 
     function toggleModoLectura(isLec) {

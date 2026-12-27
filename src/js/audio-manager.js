@@ -105,7 +105,7 @@ const AudioManager = (() => {
         
         // Aplicar volumen del usuario a brownian noise
         const ambientSettings = State.get('soundSettings').ambient || {};
-        const volumeNormalized = Math.max(0, Math.min(1, (ambientSettings.volume || 80) / 100));
+        const volumeNormalized = Math.max(0, Math.min(1, (ambientSettings.volume ?? 15) / 100));
         _noiseGain.gain.value = volumeNormalized * 0.3; // 0.3 es el nivel base para brownian
 
         _noiseNode.connect(_noiseGain);
@@ -118,6 +118,8 @@ const AudioManager = (() => {
             _noiseNode.stop();
             _noiseNode.disconnect();
             _noiseNode = null;
+            _noiseGain.disconnect();
+            _noiseGain = null;
         }
     }
 
@@ -145,12 +147,9 @@ const AudioManager = (() => {
 
     // ─── PREVIEW DE AUDIO ───────────────────────────────────────
     function _preview(trackId, forceCategory = null) {
-        if (_previewSource) {
-            _previewSource.pause();
-            _previewSource.currentTime = 0;
-        }
-        
-        const track = _getOrCreateAudio(trackId);
+        if (!_canPreview()) return;
+        _cancelPreview();
+        const track = _getOrCreateAudio(trackId)?.cloneNode();
         if (!track) {
             Logger.warn(`Preview: Track ${trackId} no encontrado`);
             return;
@@ -182,10 +181,18 @@ const AudioManager = (() => {
     }
 
     function _previewLimited(trackId, seconds = 10) {
-        if (_previewSource) {
-            try { _previewSource.pause(); _previewSource.currentTime = 0; } catch(e) {}
+        if (!_canPreview()) return;
+        _cancelPreview();
+        if (trackId === 'brownian') {
+            if (_noiseNode) return;
+            _startBrownianNoise();
+            const node = _noiseNode;
+            const preview = { pause: () => { if (_noiseNode === node) _stopBrownianNoise(); } };
+            _previewSource = preview;
+            setTimeout(() => { if (_previewSource === preview) _cancelPreview(); }, seconds * 1000);
+            return;
         }
-        const track = _getOrCreateAudio(trackId);
+        const track = _getOrCreateAudio(trackId)?.cloneNode();
         if (!track) { Logger.warn(`Track no encontrado: ${trackId}`); return; }
         let category = 'ambient';
         if (trackId.includes('sfx_')) {
@@ -237,7 +244,7 @@ const AudioManager = (() => {
         // Actualizar volumen/pitch de brownnoise SIN reiniciar
         if (_noiseGain) {
             const ambientSettings = State.get('soundSettings').ambient || {};
-            const volumeNormalized = Math.max(0, Math.min(1, (ambientSettings.volume || 80) / 100));
+            const volumeNormalized = Math.max(0, Math.min(1, (ambientSettings.volume ?? 15) / 100));
             _noiseGain.gain.value = volumeNormalized * 0.3;
         }
         // También actualizar tracks que estén reproduciendo
@@ -262,12 +269,18 @@ const AudioManager = (() => {
             ambient: {...ambientSettings, continuous: newContinuous}
         });
         
-        // Inmediatamente reproducir o parar
-        if (newContinuous && ambientSettings.enabled && !State.get('audioMuted')) {
-            _playAmbient();
-        } else {
-            _stopAmbient();
-        }
+    }
+
+    function _cancelPreview() {
+        if (!_previewSource) return;
+        _previewSource.pause();
+        _previewSource = null;
+    }
+
+    function _canPreview() {
+        if (!State.get('audioMuted')) return true;
+        Toast.show('Activa el sonido para escuchar la prueba.', 'info');
+        return false;
     }
 
     function init() {
@@ -288,13 +301,7 @@ const AudioManager = (() => {
                     .catch(e => Logger.warn(`Autoplay bloqueado [${trackName}]:`, e));
             };
             
-            // readyState < 2 significa que el navegador limpió el buffer (HAVE_NOTHING o HAVE_METADATA)
-            if (track.readyState < 2) {
-                track.load();
-                track.addEventListener('canplaythrough', doPlay, { once: true });
-            } else {
-                doPlay();
-            }
+            doPlay();
         };
 
         // 1. RECOMPENSAS (Búho restaurado)
@@ -354,21 +361,26 @@ const AudioManager = (() => {
         EventBus.on('STATE_CHANGED', (data) => {
             const keys = data.keys;
             
-            // Si SOLO cambió soundSettings: Intentar actualizar dinámicamente si está reproduciendo
-            if (keys.length === 1 && keys[0] === 'soundSettings') {
-                // Si brownian o un ambient track está reproduciendo, solo actualizar gain/pitch
-                if (_noiseGain) {
-                    _updateAmbientGain();
-                    return;
+            if (State.get('audioMuted')) {
+                if (keys.includes('audioMuted')) {
+                    _cancelPreview();
+                    _stopAmbient();
+                    Object.values(_staticTracks).forEach(track => track.pause());
                 }
-                // Si hay un track HTML reproduciendo, también actualizar
-                const trackId = State.get('ambientTrack') || 'brownian';
-                if (trackId !== 'brownian' && _staticTracks[trackId] && !_staticTracks[trackId].paused) {
+                return;
+            }
+            if (keys.includes('ambientTrack') || keys.includes('isRunning') || keys.includes('currentMode') ||
+                (keys.includes('soundSettings') && !State.get('soundSettings').ambient.enabled)) _cancelPreview();
+            if (keys.length === 1 && keys[0] === 'soundSettings') {
+                const ambient = State.get('soundSettings').ambient;
+                const running = State.get('isRunning');
+                const active = running ? State.get('currentMode') === 'work' : ambient.continuous;
+                const track = _staticTracks[State.get('ambientTrack')];
+                if (ambient.enabled && active && (_noiseNode || (track && !track.paused))) {
                     _updateAmbientGain();
                     return;
                 }
             }
-            
             // Si cambió isRunning, currentMode, ambientTrack, audioMuted: Reiniciar
             if (keys.includes('isRunning') || keys.includes('currentMode') || keys.includes('ambientTrack') || keys.includes('audioMuted') || keys.includes('soundSettings')) {
                 _stopAmbient();

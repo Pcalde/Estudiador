@@ -120,7 +120,7 @@ const UIExamPlanner = (() => {
             if (!borradorRecuperable) {
                 try {
                     planCache = await PlannerRepository.replanificar(Domain.getFechaHoy(),'Cambio confirmado del plan') || guardado;
-                    if (planCache.replanNotice) Toast.show('Cambio guardado. Revisa la propuesta: '+planCache.replanNotice,'warning');
+                    if (planCache.replanNotice) Toast.show('Cambio guardado. Revisa los datos del planificador.','warning');
                 }
                 catch(error) { Toast.show('El cambio está guardado. Replanificación pendiente: '+error.message,'warning'); }
             }
@@ -905,6 +905,27 @@ function renderNavegacion() {
         const main = document.getElementById('ep-main');
         if (!main) return;
         const filas = PlannerModel.metricasPorConvocatoria(planCache, Domain.getFechaHoy());
+        if(planCache.preferences.adaptive) {
+            const result=PlannerEngine.generar(planCache,Domain.getFechaHoy());
+            const pairs=PlannerWeights.extractCalibrationPairs(planCache.ratingEvents);
+            const mass=fn=>pairs.filter(fn).reduce((n,p)=>n+p.effectiveWeight,0);
+            const total=mass(()=>true);
+            const pct=fn=>Math.round(100*mass(fn)/total)+'%';
+            main.innerHTML=`<div class="ep-metrics"><h2>Progreso del plan adaptativo</h2>
+                <p>${escapeHtml(result.log)}</p>
+                <p>Ritmo estimado · ${result.pace.tau.toFixed(1)} min por unidad de carga · ${result.pace.completedEvents} sesiones con avance medido.</p>
+                <h3>Primera Vista</h3>
+                <p>${total?`Dificultad mayor de lo previsto · ${pct(p=>p.postValue>p.preValue)} · Igual · ${pct(p=>p.postValue===p.preValue)} · Menor · ${pct(p=>p.postValue<p.preValue)}. Comparaciones ponderadas por valoración.`:'Aún no hay valoraciones comparables antes y después de estudiar.'}</p>
+                ${result.examMetrics.map(m=>{
+                    const e=planCache.examenes.find(x=>x.id===m.examenId);
+                    const s=planCache.asignaturasPlanificadas.find(x=>x.id===e.asigId);
+                    return `<section class="ep-card"><h3>${escapeHtml(s?.nombre||e.id)} · ${e.fecha}</h3>
+                    <p>${m.totalCards?m.coveredCards+' de '+m.totalCards+' tarjetas calificadas durante el ciclo':'Sin tarjetas vinculadas'}</p>
+                    <p>Cuota automática de cinco días · ${result.horizonGlobal.quotas5d[e.id]||0} min</p>
+                    <p>Retención proyectada al examen sin nuevos repasos · ${m.fsrsProjectedRetention==null?'Sin datos':Math.round(100*m.fsrsProjectedRetention)+'%'}</p></section>`;
+                }).join('')}</div>`;
+            return;
+        }
         main.innerHTML = `<div class="ep-metrics">
             <h2>Progreso por convocatoria</h2>
             <p>Revisión confirmada ${planCache.revision}. El historial y su cumplimiento incluyen las sesiones hasta hoy. La preparación descuenta únicamente trabajo del tema y convocatoria realizado en fechas anteriores al examen. Las sesiones del mismo día se conservan en el historial.</p>
@@ -955,6 +976,8 @@ function renderNavegacion() {
                         <div class="t-item ${isDone ? 'done' : isFail ? 'failed' : ''}" style="border-left:3px solid ${t.color}; background:color-mix(in srgb, var(--bg-color) 20%, transparent); padding:10px; border-radius:6px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; border: 1px solid var(--border);">
                             <div>
                                 <div class="t-nom" style="font-weight:bold; font-size:13px;">${escapeHtml(t.temaNombre)}</div>
+                                ${t.cardIds?.length?`<button class="ep-btn" data-look="${tareas.indexOf(t)}">${isDone?'Valorar dificultad':'Primera Vista'} · ${t.cardIds.length}</button>`:''}
+                                ${t.reasons?.length?`<details><summary>¿Por qué ahora?</summary>${escapeHtml(t.reasons.map(r=>r.text).join(' '))}</details>`:''}
                                 <div style="font-size:11px; color:var(--text-muted);"><i class="fa-solid ${icon}"></i> ${escapeHtml(t.asigNombre)} <span style="margin-left:5px; color:var(--accent-text);"><i class="fa-solid fa-stopwatch"></i> ${t.pomosAsignados}</span></div>
                             </div>
                             <div style="display:flex; gap:6px; align-items:center;">
@@ -993,6 +1016,11 @@ function renderNavegacion() {
             </div>
         `;
             document.body.appendChild(overlay);
+            overlay.querySelectorAll('[data-look]').forEach(button=>button.onclick=()=>{
+                const t=tareas[Number(button.dataset.look)];
+                overlay.remove();
+                UIFirstLook.launch(t,t.status==='completed');
+            });
             // Listener para cerrar el overlay y actualizar el calendario
             document.getElementById('ep-btn-close-dia').addEventListener('click', () => {
                 overlay.remove();
@@ -1185,9 +1213,10 @@ function renderNavegacion() {
             <p>Heurística determinista. Revisión de origen ${plan.revision}. ${cambios.length} sesiones añadidas o modificadas, ${retiradas.length} retiradas.</p>
             <p>Trabajo único pendiente estimado · ${Math.ceil(resultado.uniqueWorkRemainingMinutes)} min${resultado.unknownActivityCount ? ' + ' + resultado.unknownActivityCount + ' actividades sin estimación' : ''}. Incluye trabajo aún por realizar aunque ya figure en la propuesta. El historial completado hasta hoy se descuenta una vez por actividad.</p>
             <p>Los déficits siguientes corresponden al plazo de cada convocatoria. Una actividad compartida puede aparecer en varias; sus déficits no se suman como trabajo adicional. Un plazo incumplido permanece en el informe aunque ese trabajo se haya completado después.</p>
+            ${resultado.horizonGlobal ? `<p>Fuera de los cinco días quedan ${Math.ceil(resultado.horizonGlobal.deferredMinutes)} min de trabajo automático previsto. Ritmo estimado de ${resultado.pace.tau.toFixed(1)} min por unidad.</p>` : ''}
             <pre class="ep-preview-log">${escapeHtml(resultado.log)}</pre>
             <details><summary>Sesiones propuestas y cambios</summary>
-                ${cambios.map(t=>`<p>Propuesta · ${t.fecha} · ${escapeHtml(t.asigNombre)} · ${escapeHtml(t.temaNombre)} · ${Math.round(t.plannedMinutes)} min</p>`).join('')}
+                ${cambios.map(t=>`<p>Propuesta · ${t.fecha} · ${escapeHtml(t.asigNombre)} · ${escapeHtml(t.temaNombre)} · ${Math.round(t.plannedMinutes)} min · ${escapeHtml((t.reasons||[]).map(r=>r.text).join(' '))}</p>`).join('')}
                 ${retiradas.map(t=>`<p>Retirada · ${t.fecha} · ${escapeHtml(t.temaNombre)}</p>`).join('')}
             </details>
             <button class="ep-btn" id="ep-preview-cancel">Cancelar</button>
@@ -1198,6 +1227,7 @@ function renderNavegacion() {
         overlay.querySelector('#ep-preview-apply').onclick=async event=>{
             event.currentTarget.disabled=true;
             plan.schedule=resultado.scheduleGenerado;
+            if(plan.preferences.adaptive) plan.lastDegradationLevel=resultado.degradationLevel;
             try {
                 await savePlan(plan);
                 overlay.remove();
@@ -1450,6 +1480,8 @@ function avanzarWizard(ws) {
         renderWizard(ws);
     } else {
         const plan = structuredClone(getPlanSync());
+        plan.preferences.adaptive=document.getElementById('ep-adaptive').checked;
+        if(plan.preferences.adaptive) for(const e of plan.examenes) e.cycleStartDate??=Domain.getFechaHoy();
         plan.blockedDays = Array.from(ws.blockedDays);
         plan.dayOverrides = ws.dayOverrides;
         if (ws.asignaturas) plan.asignaturasPlanificadas = ws.asignaturas;
@@ -1589,8 +1621,10 @@ function renderWizardStep4(ws) {
         <div style="text-align:center; padding:30px 10px;">
             <i class="fa-solid fa-wand-magic-sparkles" style="font-size:3.5rem; color:var(--accent-text); margin-bottom:20px;"></i>
             <h3 style="margin-top:0; font-size:18px;">Planificación lista para generarse</h3>
+            <label><input id="ep-adaptive" type="checkbox" ${plan.preferences.adaptive?'checked':''}> Plan adaptativo de cinco días</label>
+            <p>Calcula la carga hasta el último examen y muestra cinco días. Sustituye las sesiones automáticas futuras sin fijar. El repaso es flexible. En la primera activación se inicia el ciclo de cobertura.</p>
             <p style="color:var(--text-muted); font-size:13px; max-width:400px; margin:0 auto 20px;">
-                El motor calculará la distribución óptima para tus <strong>${examenes} exámenes</strong>, 
+                El motor propondrá una distribución para tus <strong>${examenes} exámenes</strong>, 
                 respetando <strong>${bloqueados} días bloqueados</strong> y <strong>${overrides} ajustes puntuales</strong>.
             </p>
             <div style="font-size:12px; color:var(--status-yellow-text); background:color-mix(in srgb, var(--status-yellow) 10%, transparent); padding:12px; border-radius:8px; display:inline-block; border:1px solid color-mix(in srgb, var(--status-yellow) 30%, transparent);">

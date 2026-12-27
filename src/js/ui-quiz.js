@@ -54,10 +54,103 @@ const UI_Quiz = (() => {
 
     function mostrarOpcionesModo() {
         const panel = document.getElementById('ex-quiz-specific');
+        panel.querySelector('.quiz-transfer')?.dispatchEvent(new Event('reset'));
         if (!panel.hasChildNodes()) {
             panel.innerHTML = tarjetasOpciones('quiz-dificultad', 'Dificultad', DIFICULTADES, 'recluta') +
-                tarjetasOpciones('quiz-temperatura', 'Creatividad de la IA', TestAI.TEMPERATURAS, 'equilibrado');
+                tarjetasOpciones('quiz-temperatura', 'Creatividad de la IA', TestAI.TEMPERATURAS, 'equilibrado') +
+                `<details class="quiz-transfer exam-quiz-wide"><summary>Exportar a una IA de confianza</summary>
+                    <p>Los apuntes seleccionados se incluirán en el texto. Revísalo antes de compartirlo. Estudiador no lo envía.</p>
+                    <button class="btn-modern btn-neutral" type="button" id="quiz-prepare">Preparar instrucciones</button>
+                    <div id="quiz-transfer-body" hidden>
+                        <textarea class="form-input" id="quiz-out" readonly rows="5" aria-label="Instrucciones y apuntes"></textarea>
+                        <button class="btn-modern btn-next" type="button" id="quiz-copy">Copiar para la IA</button>
+                        <p>Copia la respuesta completa sin leer la clave del final. Al pegarla aquí se ocultará y se barajarán las opciones.</p>
+                        <div class="quiz-paste"><textarea class="form-input" id="quiz-in" rows="2" placeholder="Pega aquí el JSON de la IA" aria-label="Respuesta de la IA" autocomplete="off" spellcheck="false"></textarea><span id="quiz-paste-status" role="status"></span></div>
+                        <label>O importa un JSON <input type="file" id="quiz-file" accept=".json,application/json"></label>
+                        <button class="btn-modern btn-success" id="quiz-start-import" type="button" disabled>Guardar y empezar test</button>
+                    </div>
+                    <p id="quiz-transfer-note" role="status"></p>
+                </details>`;
+            configurarIntercambio(panel);
         }
+    }
+
+    function configurarIntercambio(panel) {
+        const el = id => panel.querySelector('#quiz-'+id);
+        let config, preguntas;
+        const nota = mensaje => { el('transfer-note').textContent = mensaje; };
+        function estadoPegado(texto = '') {
+            el('paste-status').textContent = texto;
+            el('in').placeholder = texto ? '' : 'Pega aquí el JSON de la IA';
+        }
+        function limpiar() {
+            estadoPegado();
+            config = preguntas = null;
+            el('start-import').disabled = true;
+            el('out').value = el('in').value = el('file').value = '';
+            el('transfer-body').hidden = true;
+            nota('');
+        }
+        panel.querySelector('.quiz-transfer').addEventListener('reset', limpiar);
+        document.getElementById('examen-config').addEventListener('change', e => {
+            if (e.target.matches('#ex-asig,#ex-num,#ex-desde,#ex-hasta,#ex-repaso,[name^="ex-"],[name^="quiz-"]')) limpiar();
+        },true);
+        el('prepare').onclick = () => {
+            limpiar();
+            const asig = document.getElementById('ex-asig').value;
+            const num = Math.min(20,Math.max(1,Math.trunc(Number(document.getElementById('ex-num').value)||5)));
+            const dificultad = panel.querySelector('[name="quiz-dificultad"]:checked').value;
+            const temperatura = panel.querySelector('[name="quiz-temperatura"]:checked').value;
+            try {
+                el('out').value = TestAI.prepararTest(asig,num,dificultad,temperatura,EXAM.leerFiltros(),true);
+                config = {asig,num,dificultad,temas:EXAM.leerFiltros().temas};
+                el('transfer-body').hidden = false;
+                nota(num + ' preguntas · ' + dificultad + ' · ' + asig);
+            } catch (e) { nota(e.message); }
+        };
+        el('copy').onclick = async () => {
+            try { await navigator.clipboard.writeText(el('out').value); nota('Copiado. Pégalo en tu IA.'); }
+            catch { el('out').select(); nota('Texto seleccionado. Usa Ctrl+C para copiarlo.'); }
+        };
+        function recibir(texto, archivo = false) {
+            estadoPegado();
+            el('in').value = '';
+            preguntas = null;
+            el('start-import').disabled = true;
+            if (!config) return;
+            try {
+                preguntas = TestAI.importarTest(texto, config.num);
+                el('start-import').disabled = false;
+                nota('');
+                estadoPegado(archivo ? 'Archivo importado con éxito ✓' : 'Pegado con éxito ✓');
+            } catch (e) { nota(e.message); }
+        }
+        el('in').onpaste = e => {
+            if (!e.clipboardData) return;
+            e.preventDefault();
+            recibir(e.clipboardData.getData('text/plain'));
+        };
+        el('in').oninput = e => recibir(e.target.value);
+        el('file').onchange = async e => {
+            const file = e.target.files[0], actual = config;
+            e.target.value = '';
+            if (!file) return;
+            estadoPegado();
+            preguntas = null; el('start-import').disabled = true;
+            try {
+                if (file.size > 2000000) return recibir(null);
+                const texto = await file.text();
+                if (actual === config) recibir(texto, true);
+            } catch { nota('No se pudo leer el archivo.'); }
+        };
+        el('start-import').onclick = () => {
+            if (!config || !preguntas) return;
+            const {asig,dificultad} = config;
+            const id = EXAM.guardarExamenGenerado({tipo:'quiz',asig,dificultad,temas:config.temas,preguntas,externo:true,label:'Test externo · '+dificultad});
+            if (!id) return nota('No se pudo guardar. Comprueba el espacio disponible.');
+            Quiz.rehacerGuardado(preguntas, {asig,dificultad,externo:true,id});
+            limpiar();
+        };
     }
 
     function renderConfig() {

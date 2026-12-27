@@ -77,7 +77,7 @@ const UIStudy = (() => {
 
         const modoEstudio = State.get('modoEstudio') || 'aleatorio';
         const modeLabel = document.getElementById('label-modo-estudio');
-        if (modeLabel) modeLabel.textContent = MODO_LABELS[modoEstudio] || 'Aleatorio';
+        if (modeLabel) modeLabel.textContent = modoEstudio === 'anki' && isSecuencial ? 'Anki · Sec. puro' : MODO_LABELS[modoEstudio] || 'Aleatorio';
 
         _renderActiveFilterChips(filtros || {}, modoEstudio);
 
@@ -182,7 +182,11 @@ const UIStudy = (() => {
         const btnNextText  = document.getElementById('btn-next-text');
         const nextShortcut = document.getElementById('next-shortcut');
 
-        if (isSecuencial) {
+        if (State.get('modoEstudio') === 'anki') {
+            btnPrev?.classList.add('hidden');
+            if (btnNextText) btnNextText.innerText = 'Siguiente';
+            if (nextShortcut) nextShortcut.innerText = '[→]';
+        } else if (isSecuencial) {
             btnPrev?.classList.remove('hidden');
             if (btnNextText)  btnNextText.innerText  = 'Siguiente';
             if (nextShortcut) nextShortcut.innerText = '[→]';

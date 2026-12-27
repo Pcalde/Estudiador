@@ -231,6 +231,7 @@ const Graph = (() => {
         let positions;
         if(kind==='grid') positions=GraphLayout.grid(selected,{center:focus});
         else if(kind==='islands') positions=GraphLayout.islands(selected,selectedEdges,{center:focus,preserveInternal:true});
+        else if(kind==='subislands') positions=GraphLayout.subislandLayout(selected,selectedEdges,{...options,center:focus});
         else if(kind==='hierarchy') {
             const applicable=selectedEdges.some(e=>GraphLayout.orientedEdge(e,options.criterion||'dependencias'));
             if(!applicable) return false;

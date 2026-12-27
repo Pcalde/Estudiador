@@ -66,6 +66,9 @@ const Quiz = (() => {
                     // Callback: continuar con las disponibles
                     (numDisponibles) => {
                         _preguntas = resultado.preguntas.slice(0, numDisponibles);
+                        if (typeof EXAM !== 'undefined' && EXAM.guardarExamenGenerado) {
+                            _config.id = EXAM.guardarExamenGenerado({ tipo: 'quiz', temas: filtros.temas, asig, label: `Tipo Test · ${dificultad}`, dificultad, preguntas: _preguntas });
+                        }
                         State.set('quizEstado', { respuestas: [], idxActual: 0 });
                         _mostrarPregunta(0);
                     },
@@ -77,6 +80,9 @@ const Quiz = (() => {
             } else {
                 // Hay suficientes o más de las necesarias - coger exactamente las solicitadas
                 _preguntas = resultado.preguntas.slice(0, num);
+                if (typeof EXAM !== 'undefined' && EXAM.guardarExamenGenerado) {
+                    _config.id = EXAM.guardarExamenGenerado({ tipo: 'quiz', temas: filtros.temas, asig, label: `Tipo Test · ${dificultad}`, dificultad, preguntas: _preguntas });
+                }
                 State.set('quizEstado', { respuestas: [], idxActual: 0 });
                 _mostrarPregunta(0);
             }
@@ -131,9 +137,9 @@ const Quiz = (() => {
             const esCorrecta = opcionElegidaIdx === p.correcta;
 
             // Actualizar FSRS si estamos en una asignatura específica
-            if (!_config.demo && esCorrecta && _config.asig !== 'ALL') {
+            if (!_config.demo && !_config.externo && esCorrecta && _config.asig !== 'ALL') {
                 _actualizarFSRS(p.pregunta, true);
-            } else if (!_config.demo && !esCorrecta && _config.asig !== 'ALL') {
+            } else if (!_config.demo && !_config.externo && !esCorrecta && _config.asig !== 'ALL') {
                 _actualizarFSRS(p.pregunta, false);
             }
 
@@ -146,6 +152,9 @@ const Quiz = (() => {
             };
         });
 
+        if (!_config.demo && _config.id) {
+            EXAM.registrarIntentoTest(_config.id, resultados.filter(r => r.correcta).length, resultados.length);
+        }
         // Emitir evento para registro en app.js
         if (!_config.demo) EventBus.emit('QUIZ_COMPLETADO', {
             asignatura: _config.asig,
@@ -205,10 +214,22 @@ const Quiz = (() => {
         EXAM.setModo('quiz');
     }
 
+    function rehacerGuardado(preguntas, cfg = {}) {
+        if (!Array.isArray(preguntas) || !preguntas.length) return;
+        _preguntas = JSON.parse(JSON.stringify(preguntas));
+        _respuestas = [];
+        _idxActual = 0;
+        _config = { asig: cfg.asig || 'ALL', dificultad: cfg.dificultad || 'recluta', demo: false, externo: !!cfg.externo, id:cfg.id };
+        State.set('currentContext', 'quiz');
+        State.set('quizEstado', { respuestas: [], idxActual: 0 });
+        _mostrarPregunta(0);
+    }
+
     return {
         iniciar,
         cancelarGeneracion,
         iniciarDemo,
+        rehacerGuardado,
         seleccionarOpcion,
         siguiente,
         anterior,

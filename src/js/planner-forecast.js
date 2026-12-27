@@ -38,7 +38,8 @@ const PlannerForecast = (() => {
         // No usar evidencia futura al reproducir una fecha anterior.
         plan.observations=(plan.observations || []).filter(o=>o.date<=hoy);
         const fechas=dias(plan,hoy),random=rng(config.seed);
-        const base=PlannerEngine.generar(plan,hoy);
+        const cards=input.library;
+        const base=PlannerEngine.generar(plan,hoy,cards);
         const pendientes=new Map(base.uniqueWorkByActivity.map(a=>[a.activityId,a.remainingMinutes]));
         const escenarios=[];
         for(let i=0;i<config.samples;i++) {
@@ -47,7 +48,7 @@ const PlannerForecast = (() => {
             const durationFactor=config.durationMin+random()*(config.durationMax-config.durationMin);
             const capacityFactor=config.capacityMin+random()*(config.capacityMax-config.capacityMin);
             // La variación afecta solo al trabajo todavía pendiente, nunca al historial real.
-            for(const a of copia.activities) {
+            if(!plan.preferences.adaptive) for(const a of copia.activities) {
                 const pendiente=pendientes.get(a.id);
                 if(pendiente!=null) {
                     a.estimateMinutes+=pendiente*(durationFactor-1);
@@ -56,7 +57,7 @@ const PlannerForecast = (() => {
                 }
             }
             for(const d of fechas) copia.dayOverrides[d]=PlannerEngine.capacidadMinutos(plan,d)*capacityFactor/plan.pomodoroConversion.minutes;
-            const result=PlannerEngine.generar(copia,hoy);
+            const result=PlannerEngine.generar(copia,hoy,cards,{durationFactor});
             escenarios.push({index:i,durationFactor,capacityFactor,viable:!result.excedido && result.unknownActivityCount===0,
                 deficits:result.deficits,conflicts:result.conflictos,withoutReserve:result.sinHolgura});
         }
@@ -65,7 +66,7 @@ const PlannerForecast = (() => {
         return {referenceDate:hoy,revision:plan.revision,config,method:'uniform-independent-global-factors',
             provenance:'Rangos de sensibilidad declarados; no distribuciones ajustadas a datos.',
             confidence:'Sin calibración predictiva',status:unknown ? 'Estimaciones incompletas' : viableCount===config.samples ? 'Viable en los escenarios ensayados' : viableCount===0 ? 'Ningún escenario viable' : 'Viabilidad sensible a los supuestos',
-            viableCount,scenarios:escenarios,base,load:carga(plan,base.scheduleGenerado,hoy),
+            viableCount,scenarios:escenarios,base,load:carga(plan,base.horizonGlobal ? Object.fromEntries(Object.entries(base.horizonGlobal.projectedMinutes).map(([d,m])=>[d,[{plannedMinutes:m}]])) : base.scheduleGenerado,hoy),
             // Error de muestreo condicional; no mide error de los supuestos ni del modelo.
             samplingStandardError:Math.sqrt((viableCount/config.samples)*(1-viableCount/config.samples)/config.samples)};
     }
@@ -85,6 +86,8 @@ const PlannerForecast = (() => {
             vistas.add(examen.id);
             const conocidas=observaciones.filter(o=>o.date<=corte && fechaRegistro(o.recordedAt) && fechaRegistro(o.recordedAt)<=corte);
             const plan={...structuredClone(snapshot),observations:conocidas};
+            // Sin instantánea histórica de tarjetas, usar el estado actual filtraría información futura.
+            if(plan.preferences?.adaptive && plan.asignaturasPlanificadas.some(s=>s.temas.some(t=>t.source?.cardIds?.length))) continue;
             const forecast=simular(plan,corte,input);
             const activities=plan.activities.filter(a=>!a.archived && a.assessmentIds.includes(examen.id));
             const posteriores=observaciones.filter(o=>o.date<examen.fecha && o.date<=hoy && o.assessmentIds?.includes(examen.id));

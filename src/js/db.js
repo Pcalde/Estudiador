@@ -12,7 +12,7 @@ const DB = (() => {
     const init = () => new Promise((resolve, reject) => {
         if (dbInstance) return resolve(dbInstance);
         
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        const request = indexedDB.open(DB_NAME);
         
         request.onupgradeneeded = (e) => {
             const db = e.target.result;
@@ -34,7 +34,18 @@ const DB = (() => {
         };
 
         request.onsuccess = (e) => {
-            dbInstance = e.target.result;
+            const db=e.target.result;
+            // Abrir la versión instalada, incluso si es v2. Nunca borrar ni degradar almacenes.
+            try {
+                const tx=db.transaction(['keyval','fsrs_logs'],'readonly');
+                if(tx.objectStore('keyval').keyPath!=='key'||tx.objectStore('fsrs_logs').keyPath!=='id'||
+                   !tx.objectStore('fsrs_logs').indexNames.contains('synced')) throw Error('Esquema incompatible');
+            } catch {
+                db.close();
+                return reject(Error('El esquema local no es compatible. Conserva los datos y revisa la versión de Estudiador.'));
+            }
+            dbInstance = db;
+            db.onversionchange=()=>{db.close();dbInstance=null;};
             resolve(dbInstance);
         };
 

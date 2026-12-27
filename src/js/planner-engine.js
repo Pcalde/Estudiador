@@ -8,7 +8,11 @@ const PlannerEngine = (() => {
     }
 
     function capacidadMinutos(plan, fecha, objetivo = false) {
-        if ((plan.blockedDays || []).includes(fecha) ||
+        if (plan.preferences?.adaptive) {
+            if(plan.blockedDays?.includes(fecha)) return 0;
+            if(plan.dayOverrides?.[fecha]!=null) return Number(plan.dayOverrides[fecha])*plan.pomodoroConversion.minutes;
+            if(plan.examenes.some(e=>e.fecha===fecha && !e.allowExamDayStudy)) return 0;
+        } else if ((plan.blockedDays || []).includes(fecha) ||
             plan.examenes.some(e => e.fecha === fecha || e.fecha === desplazar(fecha, 1))) return 0;
         const conversion = plan.pomodoroConversion?.minutes || 25;
         if (plan.dayOverrides?.[fecha] != null) return Number(plan.dayOverrides[fecha]) * conversion;
@@ -30,7 +34,11 @@ const PlannerEngine = (() => {
         return tarea.plannedMinutes ?? Number(tarea.pomosAsignados || 0) * plan.pomodoroConversion.minutes;
     }
 
-    function generar(original, hoy) {
+    function generar(original, hoy, library, options) {
+        if (original?.preferences?.adaptive) {
+            const cards=library ?? (typeof State!=='undefined' ? State.get('biblioteca') : null) ?? {};
+            return PlannerAdaptive.generate(PlannerModel.migrar(original),hoy,cards,options);
+        }
         desplazar(hoy, 0);
         const plan = PlannerModel.migrar(original);
         const conversion = plan.pomodoroConversion.minutes;

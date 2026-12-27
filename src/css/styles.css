@@ -963,32 +963,34 @@ body.style-nord .btn-sidebar:hover {
 
 /* ── 5. Bloodborne / Gothic Horror ── */
 body.style-yahrnam .btn-reveal {
-    background: color-mix(in srgb, var(--status-blue) 12%, var(--card-bg)); color: var(--status-blue-text); border: 1px solid color-mix(in srgb, var(--status-blue) 80%, transparent);
-    box-shadow: 0 4px 15px color-mix(in srgb, var(--status-blue) 45%, transparent); 
+    background: color-mix(in srgb, var(--status-red) 14%, var(--card-bg)); color: var(--status-red-text); border: 1px solid color-mix(in srgb, var(--status-red) 65%, transparent);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--status-red) 40%, transparent);
 }
 body.style-yahrnam .btn-muted {
-    background: color-mix(in srgb, var(--bg-color), color-mix(in srgb, var(--status-blue) 12%, var(--card-bg)) 40%); color: var(--text-muted); border: 1px solid color-mix(in srgb, var(--status-blue) 50%, transparent);
-    box-shadow: 0 4px 15px color-mix(in srgb, var(--status-blue) 22.2%, transparent);
+    background: color-mix(in srgb, var(--bg-color), color-mix(in srgb, var(--status-red) 12%, var(--card-bg)) 40%); color: var(--text-muted); border: 1px solid color-mix(in srgb, var(--status-red) 45%, transparent);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--status-red) 25%, transparent);
 }
 body.style-yahrnam .btn-next {
-    background: color-mix(in srgb, var(--status-blue) 12%, var(--card-bg)); color: var(--text-main); border: 1px solid var(--border);
-    box-shadow: 0 8px 30px color-mix(in srgb, var(--status-blue) 55%, transparent); 
+    background: color-mix(in srgb, var(--status-red) 18%, var(--card-bg)); color: var(--text-main); border: 1px solid color-mix(in srgb, var(--status-red) 75%, transparent);
+    box-shadow: 0 6px 24px color-mix(in srgb, var(--status-red) 50%, transparent);
 }
 body.style-yahrnam .btn-modern:hover {
-    background: color-mix(in srgb, var(--status-blue) 12%, var(--card-bg)); box-shadow: 0 0 25px color-mix(in srgb, var(--status-red) 40%, transparent); 
-    color: var(--status-red-text); border-color: var(--status-red); transform: translateY(1px); 
+    background: color-mix(in srgb, var(--status-red) 20%, var(--card-bg)); box-shadow: 0 0 24px color-mix(in srgb, var(--status-red) 55%, transparent);
+    color: var(--status-red-text); border-color: var(--status-red); transform: translateY(1px);
     transition: all 0.2s ease-in-out;
 }
 body.style-yahrnam .btn-sidebar {
-    background: var(--bg-color);
-    color: var(--text-muted);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--status-red) 8%, var(--bg-color));
+    color: var(--text-main);
+    border: 1px solid color-mix(in srgb, var(--status-red) 40%, var(--border));
+    box-shadow: 0 0 12px color-mix(in srgb, var(--status-red) 22%, transparent);
     font-family: 'Georgia', serif;
 }
 body.style-yahrnam .btn-sidebar:hover {
-    background: var(--bg-color);
+    background: color-mix(in srgb, var(--status-red) 18%, var(--bg-color));
     color: var(--status-red-text);
     border-color: var(--status-red);
+    box-shadow: 0 0 18px color-mix(in srgb, var(--status-red) 45%, transparent);
 }
 
 /* ── 6. RETRO TERMINAL (fósforo) ── */

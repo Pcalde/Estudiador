@@ -18,7 +18,10 @@ const PlannerObservations = (() => {
         if (registro.progress === 'complete' && !actividad) throw new Error('Selecciona la actividad completada.');
         registro.subjectId = actividad?.subjectId ?? null;
         registro.topicId = actividad?.topicId ?? null;
-        registro.workType = actividad?.type ?? null;
+        registro.workType = ['first_look','review','study','practice'].includes(original.workType) ? original.workType : actividad?.type ?? null;
+        if(registro.workType==='first_look') registro.progress='none';
+        if(registro.workUnitsCompleted!=null && (!Number.isFinite(registro.workUnitsCompleted)||registro.workUnitsCompleted<0)) throw Error('Carga inválida.');
+        if(registro.cardIdsCovered) registro.cardIdsCovered=[...new Set(registro.cardIdsCovered.map(String))];
         registro.assessmentIds = actividad ? [...actividad.assessmentIds] : [];
         if (registro.taskId) {
             const tarea = Object.values(plan.schedule).flat().find(t => t.idTarea === registro.taskId);
@@ -34,7 +37,7 @@ const PlannerObservations = (() => {
         const tareasCompletas = new Map(Object.entries(plan.schedule).flatMap(([fecha, tareas]) =>
             fecha <= hoy && (!antesDe || fecha < antesDe) ? tareas.filter(t => t.status === 'completed').map(t => [t.idTarea,t]) : []));
         for (const registro of plan.observations || []) {
-            if (registro.activityId !== actividad.id || (examenId && !registro.assessmentIds?.includes(examenId)) || registro.date > hoy ||
+            if (registro.workType==='first_look' || registro.activityId !== actividad.id || (examenId && !registro.assessmentIds?.includes(examenId)) || registro.date > hoy ||
                 (antesDe && registro.date >= antesDe) || registro.progress === 'none') continue;
             // Una sesión ligada a una tarea completa ya está representada por la evidencia legacy.
             const completaVinculada = registro.taskId ? tareasCompletas.get(registro.taskId) : null;
@@ -45,8 +48,31 @@ const PlannerObservations = (() => {
         return completa && acreditarFinalizacion ? Math.max(minutos, actividad.estimateMinutes || 0) : minutos;
     }
 
+    function validarHistorial(registros) {
+        if (!Array.isArray(registros)) throw new Error('Historial de sesiones inválido.');
+        const ids = new Set();
+        const eventos = new Set();
+        for (const registro of registros) {
+            if (!registro || typeof registro.id !== 'string' || !registro.id ||
+                typeof registro.sourceEventId !== 'string' || !registro.sourceEventId ||
+                !['manual','pomodoro'].includes(registro.source) ||
+                !['partial','complete','none'].includes(registro.progress) ||
+                !Number.isFinite(registro.durationMinutes) || registro.durationMinutes <= 0 || registro.durationMinutes > 1440 ||
+                !Array.isArray(registro.assessmentIds) || registro.assessmentIds.some(id=>typeof id !== 'string')) {
+                throw new Error('Registro de sesión inválido en el historial.');
+            }
+            const fecha=Domain.parseDateSafe(registro.date);
+            if (!fecha || Domain.toISODateString(fecha)!==registro.date) throw new Error('Fecha inválida en el historial.');
+            const evento=identidad(registro);
+            if (ids.has(registro.id) || eventos.has(evento)) throw new Error('Sesión duplicada en el historial.');
+            ids.add(registro.id);
+            eventos.add(evento);
+        }
+        return registros;
+    }
+
     function identidad(registro) {
         return JSON.stringify([registro.source, registro.sourceEventId]);
     }
-    return { validar, credito, identidad };
+    return { validar, credito, identidad, validarHistorial };
 })();

@@ -754,6 +754,13 @@ const AI = (() => {
         return gratuito.id;
     }
 
+    function avisoTitulo(error) {
+        if (error.status === 429 || /rate limit/i.test(error.message))
+            return 'Se ha alcanzado el límite temporal de la IA. Reintenta los títulos pendientes en unos minutos.';
+        if ([401,403].includes(error.status)) return 'No se pudo acceder a la IA. Revisa las claves en Ajustes.';
+        return 'No se pudieron generar los títulos. Vuelve a intentarlo más tarde.';
+    }
+
     async function generarTituloAutomatico(contenido) {
         if (!String(contenido || '').trim()) throw _errorTitulo('La tarjeta no tiene contenido para titular.');
         const system = [
@@ -822,7 +829,7 @@ const AI = (() => {
 
         loteTitulosActivo = true;
         const toastId = 'ia_batch_' + asignatura.replace(/\s+/g, '');
-        let exitos = 0, fallidos = 0, procesados = 0;
+        let exitos = 0, fallidos = 0, procesados = 0, aviso = '';
         try {
             for (const indice of indices) {
                 const tarjeta = tarjetas[indice];
@@ -839,8 +846,8 @@ const AI = (() => {
                         tarjeta.Titulo = TITULO_ERROR;
                         tarjeta._needsAutoTitle = true;
                     }
-                    if ([401, 403, 429].includes(error.status)) {
-                        if (typeof Toast !== 'undefined') Toast.show(`Títulos: ${error.message}`, 'error', 6000);
+                    if ([401, 403, 429].includes(error.status) || /rate limit/i.test(error.message)) {
+                        aviso = avisoTitulo(error);
                         procesados++;
                         break; // Error de autenticación o límite: no inundar el proveedor.
                     }
@@ -855,7 +862,7 @@ const AI = (() => {
             }
             if (procesados) _guardarCambiosTitulos(biblioteca);
             if (typeof Toast !== 'undefined') {
-                Toast.show(`Títulos: ${exitos} generados, ${fallidos} fallidos (${indices.length} seleccionados).`, fallidos ? 'warning' : 'success', 5000);
+                Toast.show(aviso || `Títulos: ${exitos} generados, ${fallidos} fallidos (${indices.length} seleccionados).`, fallidos ? 'warning' : 'success', 5000);
             }
             return { total: indices.length, exitos, fallidos };
         } finally {
@@ -880,7 +887,7 @@ const AI = (() => {
             campo.dispatchEvent(new Event('input', { bubbles: true }));
             if (typeof Toast !== 'undefined') Toast.show('Propuesta insertada. Pulsa Guardar para confirmarla.', 'success');
         } catch (error) {
-            if (typeof Toast !== 'undefined') Toast.show(`No se pudo regenerar: ${error.message}`, 'error', 6000);
+            if (typeof Toast !== 'undefined') Toast.show(avisoTitulo(error), 'error', 6000);
         } finally {
             if (boton) { boton.disabled = false; boton.removeAttribute('aria-busy'); }
         }
@@ -900,7 +907,7 @@ const AI = (() => {
         try {
             await procesarTitulosEnLote(asignatura, { soloFallidos: true });
         } catch (error) {
-            if (typeof Toast !== 'undefined') Toast.show(error.message, 'error', 6000);
+            if (typeof Toast !== 'undefined') Toast.show(avisoTitulo(error), 'error', 6000);
         } finally {
             if (boton) boton.disabled = false;
         }

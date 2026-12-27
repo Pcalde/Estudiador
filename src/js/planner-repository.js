@@ -13,7 +13,8 @@ const PlannerRepository = (() => {
             let resultado, fallo;
             sesiones.onsuccess = () => {
                 try {
-                    resultado = aplicar(get.result?.value, (key, value) => store.put({ key, value }), sesiones.result?.value || []);
+                    const historial=PlannerObservations.validarHistorial(sesiones.result?.value || []);
+                    resultado = aplicar(get.result?.value, (key, value) => store.put({ key, value }), historial);
                 } catch (error) {
                     fallo = error;
                     tx.abort();
@@ -25,6 +26,8 @@ const PlannerRepository = (() => {
     }
 
     function registrar(put, anterior, plan) {
+        delete plan.observations;
+        delete plan.replanNotice;
         const previas = new Map();
         for (const tareas of Object.values(anterior?.schedule || {})) {
             for (const tarea of tareas) previas.set(tarea.idTarea, tarea.status);
@@ -82,6 +85,8 @@ const PlannerRepository = (() => {
         plan.updatedAt = new Date().toISOString();
         const confirmacion = cola.then(() => transaccion((actual, put, observaciones) => {
             if (actual?.revision !== esperada || actual.commitId !== base) throw new Error('La revisión ha cambiado. Vuelve a abrir el plan antes de editar.');
+            if(actual.ratingEvents?.length && actual.ratingEvents.some((ev,i)=>JSON.stringify(ev)!==JSON.stringify(plan.ratingEvents?.[i])))
+                throw Error('Se conservaron las valoraciones originales. Recarga antes de guardar.');
             if (actual.academicVersion !== 2) put('planner_backup_academic_' + plan.commitId, actual);
             return {...registrar(put, actual, plan), observations:structuredClone(observaciones)};
         })).then(guardado => {
@@ -120,19 +125,45 @@ const PlannerRepository = (() => {
         return operacion;
     }
 
-    function replanificar(hoy = Domain.getFechaHoy(), motivo = 'Actualización del plan') {
+    function registrarValoracion(original) {
+        const event=PlannerWeights.validarRatingEvent(original);
+        const op=cola.then(()=>transaccion((actual,put,obs)=>{
+            const plan=PlannerModel.migrar(actual);
+            plan.ratingEvents??=[];
+            const prev=plan.ratingEvents.find(x=>x.id===event.id);
+            if(prev) {
+                if(JSON.stringify(prev)!==JSON.stringify(event)) throw Error('Identidad de valoración en uso.');
+                return {...plan,observations:obs};
+            }
+            plan.ratingEvents.push(event);
+            plan.commitId=DataIO.nuevoId();
+            plan.revision++;
+            plan.updatedAt=new Date().toISOString();
+            plan.lastChangeReason='Valoración de dificultad';
+            return {...registrar(put,actual,plan),observations:obs};
+        })).then(plan=>{
+            State.set('planificador',structuredClone(plan));
+            EventBus.emit('PLANNER_UPDATED',{plan});
+            return plan;
+        });
+        cola=op.catch(()=>{});
+        return op;
+    }
+    function replanificar(hoy = Domain.getFechaHoy(), motivo = 'Actualización del plan', trigger='manual') {
         const operacion = cola.then(() => transaccion((actual,put,observaciones) => {
             if (!actual) return null;
             const plan = {...PlannerModel.migrar(actual), observations:structuredClone(observaciones)};
             if (actual.schemaVersion !== 2 || !plan.preferences.autoReplan) return plan;
             const resultado = PlannerEngine.generar(plan,hoy);
+            if(plan.preferences.adaptive && !PlannerAdaptive.shouldUpdate(plan,resultado,hoy,trigger)) return plan;
             if (resultado.excedido) return {...plan, replanNotice:resultado.log};
             const propuesta = PlannerModel.migrar({...plan,schedule:resultado.scheduleGenerado});
             if (JSON.stringify(propuesta.schedule) === JSON.stringify(plan.schedule)) return plan;
             const antes = Object.entries(plan.schedule).flatMap(([fecha,ts])=>ts.map(t=>({fecha,...t})));
             const despues = Object.entries(propuesta.schedule).flatMap(([fecha,ts])=>ts.map(t=>({fecha,...t})));
             delete propuesta.lastChangeReason;
-            propuesta.lastReplan = {date:hoy,reason:motivo,
+            if(plan.preferences.adaptive) propuesta.lastDegradationLevel=resultado.degradationLevel;
+            propuesta.lastReplan = {date:hoy,reason:motivo,reasons:resultado.replanReasons||[],
                 added:despues.filter(t=>!antes.some(a=>a.idTarea===t.idTarea)).map(t=>({id:t.idTarea,date:t.fecha})),
                 removed:antes.filter(t=>!despues.some(a=>a.idTarea===t.idTarea)).map(t=>({id:t.idTarea,date:t.fecha})),
                 changed:despues.filter(t=>antes.some(a=>a.idTarea===t.idTarea && (a.plannedMinutes!==t.plannedMinutes || a.fecha!==t.fecha))).map(t=>({id:t.idTarea,date:t.fecha,minutes:t.plannedMinutes}))};
@@ -150,5 +181,26 @@ const PlannerRepository = (() => {
         return operacion;
     }
 
-    return { abrir, guardar, registrarSesion, replanificar };
+    async function leerHistorial(prefijo) {
+        await cola;
+        const db = await DB.init();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction('keyval', 'readonly');
+            const cambios = [];
+            const request = tx.objectStore('keyval').openCursor(
+                IDBKeyRange.bound(prefijo, prefijo+'\uffff'));
+            request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) return;
+                cambios.push(structuredClone(cursor.value.value));
+                cursor.continue();
+            };
+            tx.oncomplete = () => resolve(cambios.sort((a,b) => b.revision-a.revision));
+            tx.onabort = () => reject(tx.error || new Error('No se pudo consultar el historial.'));
+        });
+    }
+
+    const historialCambios=()=>leerHistorial('planner_change_');
+    const historialRevisiones=()=>leerHistorial('planner_revision_');
+    return { abrir, guardar, registrarValoracion, registrarSesion, replanificar, historialCambios, historialRevisiones };
 })();

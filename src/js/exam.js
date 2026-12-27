@@ -93,14 +93,14 @@ const EXAM = (() => {
         };
     }
 
-    function _filtrar() {
+    function _filtrar(sinTramo = false) {
         const filtros = leerFiltros();
         const asig = document.getElementById('ex-asig').value;
         const biblioteca = State.get('biblioteca') || {};
         let pool = asig === 'ALL'
             ? Object.entries(biblioteca).flatMap(([nombre, tarjetas]) => tarjetas.map(c => ({...c, _asigFicticia: nombre})))
             : [...(biblioteca[asig] || [])];
-        if (asig !== 'ALL') pool = pool.slice(filtros.desde ?? 0, filtros.hasta == null ? undefined : filtros.hasta + 1);
+        if (!sinTramo && asig !== 'ALL') pool = pool.slice(filtros.desde ?? 0, filtros.hasta == null ? undefined : filtros.hasta + 1);
         const temas = new Set(filtros.temas), apartados = new Set(filtros.apartados), tipos = new Set(filtros.tipos);
         const elegibles = _bibliotecaSeleccionada();
         const posiblesTipos = [...new Set(elegibles.map(c => String(c.Tipo || '')).filter(Boolean))];
@@ -125,17 +125,41 @@ const EXAM = (() => {
         if (tiposGroup) tiposGroup.style.display = tipos.length ? '' : 'none';
         document.getElementById('ex-contenido').innerHTML = `<div class="exam-setup-filter"><strong>Temas</strong><div class="exam-quiz-content-list exam-filtros-contenido">${temas.map(t => cb('ex-tema',t,`Tema ${t}`,false)).join('') || '<small>Sin temas</small>'}</div></div><div class="exam-setup-filter"><strong>Apartados</strong><div class="exam-quiz-content-list exam-filtros-contenido">${apartados.map(t => cb('ex-apartado',t,t,false,colorTipo(t))).join('') || '<small>Sin apartados</small>'}</div></div>`;
         const tramo = document.getElementById('ex-tramo');
-        tramo.hidden = asig === 'ALL';
-        const opts = tarjetas.map((c, i) => `<option value="${i}">${i+1}. ${escapeHtml(String(c.Titulo || c.Apartado || 'Sin título'))}</option>`).join('');
-        document.getElementById('ex-desde').innerHTML = '<option value="">Desde el principio</option>' + opts;
-        document.getElementById('ex-hasta').innerHTML = '<option value="">Hasta el final</option>' + opts;
+        tramo.hidden = asig === 'ALL' || _modo === 'graph';
+        actualizarTramo(true);
         actualizarDisponibles();
+    }
+
+    function actualizarTramo(reiniciar = false) {
+        const tarjetas = _bibliotecaSeleccionada();
+        const visibles = new Set(_modo === 'quiz'
+            ? TestAI.conceptosDisponibles(State.get('biblioteca'), document.getElementById('ex-asig').value,
+                {...leerFiltros(), desde:null, hasta:null})
+            : _filtrar(true));
+        const total = document.getElementById('ex-tramo-total');
+        if (total) total.textContent = '· ' + visibles.size + ' de ' + tarjetas.length;
+        let ordinal = 0;
+        const opciones = tarjetas.flatMap((c, i) => visibles.has(c)
+            ? [new Option((++ordinal) + '. ' + (c.Tema != null ? 'T' + c.Tema + ' · ' : '') + (c.Titulo || c.Apartado || 'Sin título'), String(i))]
+            : []);
+        for (const [id, texto] of [['ex-desde','Desde el principio'], ['ex-hasta','Hasta el final']]) {
+            const sel = document.getElementById(id);
+            const previo = sel.value;
+            sel.replaceChildren(new Option(texto, ''), ...opciones.map(o => o.cloneNode(true)));
+            if (!reiniciar && previo && visibles.has(tarjetas[Number(previo)])) sel.value = previo;
+            sel.disabled = !opciones.length;
+            const desde = document.getElementById('ex-desde').value;
+            if (id === 'ex-hasta' && desde !== '' && sel.options) {
+                for (const opt of Array.from(sel.options)) opt.disabled = opt.value !== '' && Number(opt.value) < Number(desde);
+                if (sel.value && Number(sel.value) < Number(desde)) sel.value = '';
+            }
+        }
     }
 
     function actualizarDisponibles() {
         const el = document.getElementById('ex-disponibles');
         if (!el) return;
-        const n = _filtrar().length;
+        const n = _modo === 'quiz' ? TestAI.conceptosDisponibles(State.get('biblioteca'), document.getElementById('ex-asig').value, leerFiltros()).length : _filtrar().length;
         el.textContent = `${n} concepto${n === 1 ? '' : 's'} disponible${n === 1 ? '' : 's'} con estos filtros`;
         el.classList.toggle('exam-setup-empty', !n);
     }
@@ -155,14 +179,21 @@ const EXAM = (() => {
         if (actual && biblioteca[actual]) sel.value = actual;
         if (!sel.dataset.configurado) {
             sel.addEventListener('change', () => { actualizarContenido(); if (_modo === 'graph') GraphExam.open(); });
-            document.getElementById('examen-config').addEventListener('change', e => {
-                if (e.target.matches('#ex-asig')) return;
-                actualizarDisponibles();
-            });
+            conectarTramo();
             sel.dataset.configurado = '1';
         }
         actualizarContenido();
         setModo(_modo);
+        renderSavedExams();
+    }
+
+    function conectarTramo() {
+            for (const id of ['ex-contenido','ex-tipos-grid','ex-repaso','ex-desde','ex-hasta']) {
+                document.getElementById(id).addEventListener('change', () => {
+                    if (id !== 'ex-hasta') actualizarTramo();
+                    actualizarDisponibles();
+                }, true);
+            }
     }
 
     function setModo(m) {
@@ -180,6 +211,8 @@ const EXAM = (() => {
         const graph = m === 'graph';
         document.getElementById('ex-graph-slot').hidden = !graph;
         document.querySelectorAll('.exam-graph-incompatible').forEach(el => el.hidden = graph);
+        document.getElementById('ex-tramo').hidden = graph || document.getElementById('ex-asig').value === 'ALL';
+        if (!graph) { actualizarTramo(); actualizarDisponibles(); }
         if (graph && typeof GraphExam !== 'undefined') GraphExam.open();
         document.getElementById('ex-quiz-specific').hidden = m !== 'quiz';
         document.getElementById('ex-tiempo-wrap').hidden = m === 'quiz' || m === 'feynman' || graph;
@@ -187,6 +220,7 @@ const EXAM = (() => {
         document.getElementById('ex-num').max = m === 'quiz' ? '20' : '100';
         if (m === 'quiz' && Number(document.getElementById('ex-num').value) > 20) document.getElementById('ex-num').value = 20;
         if (typeof UIFeynman !== 'undefined') UIFeynman.actualizarConfiguracion(m);
+        renderSavedExams();
     }
 
     function iniciarDemo() {
@@ -238,14 +272,18 @@ const EXAM = (() => {
                 config: _config,
                 personaje: UIFeynman.leerPersonaje(), reto: UIFeynman.leerReto()
             })) return;
+            guardarExamenGenerado({ tipo:'feynman', asig, cola:_cola, label:'Método Feynman',
+                personaje:UIFeynman.leerPersonaje(), reto:UIFeynman.leerReto() });
             _show('examen-feynman');
         } else if (_modo === 'flash') {
+            guardarExamenGenerado({ tipo: 'flash', asig, tiempo, label: 'Flash', cola: _cola });
             _show('examen-flash');
             const fTimer = document.getElementById('ex-f-timer');
             if (fTimer && !(tiempo > 0)) fTimer.style.display = 'none';
             _flashRender();
             if (tiempo > 0) _flashStartTimer(tiempo);
         } else {
+            guardarExamenGenerado({ tipo: 'real', asig, tiempo, label: 'Examen Real', cola: _cola });
             _show('examen-real');
             const rTimer = document.getElementById('ex-r-timer');
             if (rTimer && !(tiempo > 0)) rTimer.style.display = 'none';
@@ -628,10 +666,177 @@ const EXAM = (() => {
         }
     }
 
+    const SAVED_EXAMS_KEY = 'estudiador_saved_exams_v1';
+
+    function _leerGuardados() {
+        try {
+            const raw = (typeof Perfil !== 'undefined' && Perfil.local)
+                ? Perfil.local.getItem(SAVED_EXAMS_KEY)
+                : localStorage.getItem(SAVED_EXAMS_KEY);
+            const list = JSON.parse(raw || '[]');
+            return Array.isArray(list) ? list : [];
+        } catch (_) {
+            return [];
+        }
+    }
+
+    function _escribirGuardados(list) {
+        try {
+            let recientes = 0;
+            const str = JSON.stringify(list.filter(ex => ex.tipo === 'quiz' || ++recientes <= 10));
+            if (typeof Perfil !== 'undefined' && Perfil.local) Perfil.local.setItem(SAVED_EXAMS_KEY, str);
+            else localStorage.setItem(SAVED_EXAMS_KEY, str);
+            return true;
+        } catch (_) {
+            Toast.show('No se pudo guardar el examen. Comprueba el espacio disponible.', 'warning');
+            return false;
+        }
+    }
+
+    function guardarExamenGenerado(entry) {
+        if (!entry) return;
+        const list = _leerGuardados();
+        const item = {
+            id: 'ex_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5),
+            fecha: new Date().toLocaleString('es-ES', { day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit' }),
+            tipo: entry.tipo || 'flash',
+            externo: !!entry.externo,
+            personaje: entry.personaje, reto: entry.reto,
+            temas: Array.isArray(entry.temas) ? entry.temas.map(String) : undefined,
+            asig: entry.asig || 'ALL',
+            label: entry.label || entry.tipo || 'Examen',
+            tiempo: Number(entry.tiempo) || 0,
+            dificultad: entry.dificultad || 'recluta',
+            cola: Array.isArray(entry.cola) ? entry.cola.map(c => ({
+                id: c.id, Titulo: c.Titulo, Contenido: c.Contenido,
+                Tema: c.Tema, Apartado: c.Apartado, _asigFicticia: c._asigFicticia
+            })) : undefined,
+            preguntas: Array.isArray(entry.preguntas) ? entry.preguntas : undefined
+        };
+        list.unshift(item);
+        if (!_escribirGuardados(list)) return null;
+        renderSavedExams();
+        return item.id;
+    }
+
+    function eliminarExamenGuardado(id) {
+        if (!confirm('¿Eliminar este examen guardado?')) return;
+        const list = _leerGuardados().filter(x => x.id !== id);
+        _escribirGuardados(list);
+        renderSavedExams();
+    }
+
+    function rehacerGuardado(id) {
+        const item = _leerGuardados().find(x => x.id === id);
+        if (!item) return;
+        if (item.tipo === 'quiz' && typeof Quiz !== 'undefined' && Quiz.rehacerGuardado) {
+            Quiz.rehacerGuardado(item.preguntas, { asig: item.asig, dificultad: item.dificultad, externo:item.externo, id:item.id });
+            return;
+        }
+        if (!Array.isArray(item.cola) || !item.cola.length) return;
+        _clearTimer();
+        if (item.tipo === 'feynman') {
+            UIFeynman.montar();
+            const config = {asig:item.asig, modo:'feynman', numMax:item.cola.length, tiempo:0};
+            if (!FEYNMAN.iniciar({tarjetas:item.cola, config, personaje:item.personaje, reto:item.reto})) return;
+            _modo = 'feynman';
+            _config = config;
+            _cola = item.cola;
+            _show('examen-feynman');
+            return;
+        }
+        _modo = item.tipo === 'real' ? 'real' : 'flash';
+        _cola = _shuffle(item.cola);
+        _idx = 0;
+        _puntos = new Array(_cola.length).fill(null);
+        _respuestas = new Array(_cola.length).fill('');
+        _flashReveladas = new Array(_cola.length).fill(false);
+        _config = { asig: item.asig, tiempo: item.tiempo || 0, modo: _modo, numMax: _cola.length };
+        if (_modo === 'flash') {
+            _show('examen-flash');
+            const fTimer = document.getElementById('ex-f-timer');
+            if (fTimer && !(_config.tiempo > 0)) fTimer.style.display = 'none';
+            _flashRender();
+            if (_config.tiempo > 0) _flashStartTimer(_config.tiempo);
+        } else {
+            _show('examen-real');
+            const rTimer = document.getElementById('ex-r-timer');
+            if (rTimer && !(_config.tiempo > 0)) rTimer.style.display = 'none';
+            _realRender();
+            if (_config.tiempo > 0) _realStartTimer(_config.tiempo * 60);
+        }
+    }
+
+    function registrarIntentoTest(id, aciertos, total) {
+        const lista = _leerGuardados();
+        const test = lista.find(ex => ex.tipo === 'quiz' && ex.id === id);
+        if (!test || !total || total !== test.preguntas?.length) return;
+        test.ultimoIntento = { aciertos, total, fecha: new Date().toISOString() };
+        if (_escribirGuardados(lista)) renderSavedExams();
+    }
+
+    function resumenTest(ex) {
+        const n = ex.preguntas?.length || 0;
+        const tema = !Array.isArray(ex.temas) ? 'Tema sin registrar'
+            : !ex.temas.length ? 'Todos los temas'
+            : (ex.temas.length === 1 ? 'Tema ' : 'Temas ') + ex.temas.join(', ');
+        const intento = ex.ultimoIntento;
+        const nota = intento ? (10 * intento.aciertos / intento.total).toLocaleString('es-ES', {maximumFractionDigits:2}) + '/10' : 'Sin nota registrada';
+        const fecha = intento ? new Date(intento.fecha).toLocaleString('es-ES', {
+            day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'
+        }) : ex.fecha;
+        return `<strong>${escapeHtml(ex.label)}</strong>
+            <span>${escapeHtml(ex.asig === 'ALL' ? 'Todas las asignaturas' : ex.asig)}</span>
+            <span>${n} ${n === 1 ? 'pregunta' : 'preguntas'} · ${escapeHtml(tema)}</span>
+            <span class="saved-grade">${intento ? 'Última nota · ' : ''}${escapeHtml(nota)}</span>
+            <small>${intento ? 'Último intento' : 'Creado'} · ${escapeHtml(fecha || 'Sin fecha')}</small>`;
+    }
+
+    function renderSavedExams() {
+        const box = document.getElementById('ex-saved-exams');
+        if (!box) return;
+        const list = _leerGuardados().filter(ex => _modo !== 'quiz' || ex.tipo === 'quiz');
+        if (!list.length) {
+            box.hidden = true;
+            box.innerHTML = '';
+            return;
+        }
+        box.hidden = false;
+        box.innerHTML = `
+            <h4><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> ${_modo === 'quiz' ? 'Mis test' : 'Exámenes guardados'} (${list.length})</h4>
+            <div class="exam-saved-list">
+                ${list.map(ex => {
+                    const quiz = ex.tipo === 'quiz';
+                    const modalidad = quiz ? 'Tipo test' : DESCRIPCIONES[ex.tipo]?.[0] || 'Examen';
+                    return `<div class="exam-saved-item${quiz ? ' saved-quiz' : ''}">
+                        <div class="exam-saved-meta">
+                            <span class="saved-mode">${escapeHtml(modalidad)}</span>
+                            ${quiz ? resumenTest(ex) : `<strong>${escapeHtml(ex.asig === 'ALL' ? 'Todas las asignaturas' : ex.asig)}</strong>
+                            <small>${ex.cola?.length || 0} tarjetas · ${escapeHtml(ex.fecha || '')}</small>`}
+                        </div>
+                        <div class="exam-saved-actions">
+                            ${ex.tipo === 'quiz' ? `<button type="button" class="btn-modern btn-neutral" data-rename="${escapeHtml(ex.id)}">Renombrar</button>` : ''}
+                            <button type="button" class="btn-modern btn-next" style="padding:4px 9px;font-size:0.75rem;" data-action="rehacerExamenGuardado" data-id="${escapeHtml(ex.id)}"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Rehacer</button>
+                            <button type="button" class="btn-modern btn-muted" style="padding:4px 8px;font-size:0.75rem;" data-action="eliminarExamenGuardado" data-id="${escapeHtml(ex.id)}" title="Eliminar" aria-label="Eliminar examen"><i class="fa-solid fa-trash" aria-hidden="true"></i>${quiz ? " Eliminar" : ""}</button>
+                        </div>
+                    </div>`;
+                }).join('')}
+            </div>`;
+        box.querySelectorAll('[data-rename]').forEach(btn => btn.onclick = () => {
+            const all = _leerGuardados();
+            const item = all.find(ex => ex.id === btn.dataset.rename);
+            if (!item) return;
+            const nombre = prompt('Nombre del test',item.label)?.trim();
+            if (!nombre) return;
+            item.label = nombre;
+            if (_escribirGuardados(all)) renderSavedExams();
+        });
+    }
+
     // ── API pública ───────────────────────────────────────────────
     return {
         abrir, setModo, iniciar, iniciarDemo, cerrar, repetir, mostrarVista: _show, leerFiltros,
-        tieneProgresoSinEntregar,
+        tieneProgresoSinEntregar, guardarExamenGenerado, registrarIntentoTest, rehacerGuardado, eliminarExamenGuardado, renderSavedExams,
         flashRevelar, flashPuntuar, flashSaltar, flashAnterior, flashIrA,
         mostrarResultadoExterno, repetirDesdeResultado,
         realGuardarRespuesta, realSiguiente, realAnterior, realEntregar,
@@ -667,3 +872,5 @@ window.examenRealCalcularNota     = () => EXAM.calcularNota();
 CommandRegistry.register('examRealIrA',            ({idx}) => EXAM._api.realIrA(Number(idx)));
 CommandRegistry.register('examenCorreccionPuntuar', ({idx, n}) => EXAM.correccionPuntuar(Number(idx), Number(n)));
 CommandRegistry.register('setModoExamen',           ({modo}) => EXAM.setModo(modo));
+CommandRegistry.register('rehacerExamenGuardado',   ({id})   => EXAM.rehacerGuardado(id));
+CommandRegistry.register('eliminarExamenGuardado',  ({id})   => EXAM.eliminarExamenGuardado(id));

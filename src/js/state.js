@@ -15,6 +15,7 @@ const State = (() => {
         colaEstudio:             [],
         conceptoActual:          null,
         indiceNavegacion:        0,
+        ankiOrdenado: false,
         modoSecuencial:          false,
         modoEstudio:             'aleatorio',
         modoLectura:             false,
@@ -94,7 +95,7 @@ const State = (() => {
         graphData: {},          // { [asig]: { nodes: [{id, x, y}], edges: [{id, source, target, label}] } }
         
         // Audio
-        audioMuted: false,
+        audioMuted: null,
         ambientTrack: null,  // Se carga lazily desde Perfil.local
         rewardTrack: null,   // Se carga lazily desde Perfil.local
         hardTrack: null,
@@ -141,7 +142,19 @@ const State = (() => {
         rewardTrack:  () => Perfil.local.getItem('estudiador_reward_track') || 'warning',
         hardTrack:    () => Perfil.local.getItem('estudiador_hard_track') || 'bump',
         alarmTrack:   () => Perfil.local.getItem('estudiador_alarm_track') || 'custom',
-        soundSettings: () => JSON.parse(Perfil.local.getItem('estudiador_sound_settings') || '{"alarm":{"enabled":true,"volume":100,"pitch":0},"reward":{"enabled":true,"volume":100,"pitch":0},"ambient":{"enabled":true,"volume":80,"pitch":0,"continuous":false},"study":{"enabled":false,"volume":100,"pitch":0}}'),
+        audioMuted: () => Perfil.local.getItem('estudiador_audio_muted') !== 'false',
+        soundSettings: () => {
+            const saved = JSON.parse(Perfil.local.getItem('estudiador_sound_settings') || '{}') || {};
+            const effect = {enabled: true, volume: 30, pitch: 0};
+            const ambient = {enabled:false, volume:15, pitch:0, continuous:false, ...saved.ambient};
+            if (Perfil.local.getItem('estudiador_audio_muted') === null && ambient.volume === 80 &&
+                !ambient.continuous && (Perfil.local.getItem('estudiador_ambient_track') || 'brownian') === 'brownian') {
+                ambient.enabled = false;
+                ambient.volume = 15;
+            }
+            return {...saved, alarm:{...effect,...saved.alarm}, reward:{...effect,...saved.reward},
+                hard:{...effect,enabled:false,...saved.hard}, ambient};
+        },
     };
 
     // ── API pública de State ──────────────────────────────────────

@@ -6,6 +6,7 @@
 
 const Timer = (() => {
 
+    let iniciado = false;
     let venceEn = null;
     let autoInicio;
     let contexto = null;
@@ -36,6 +37,19 @@ const Timer = (() => {
         }
     }
 
+    if (typeof window !== 'undefined' && window.addEventListener) {
+        let pending = false;
+        const refresh = () => {
+            if (pending) return;
+            pending = true;
+            window.requestAnimationFrame(() => { pending = false; _syncFloatingPill(); });
+        };
+        window.addEventListener('scroll', refresh, true);
+        window.addEventListener('resize', refresh);
+        window.addEventListener('click', refresh, true);
+        window.addEventListener('transitionend', refresh, true);
+    }
+
     function _syncFloatingPill() {
         if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
         const pill = document.getElementById('floating-pomo-pill');
@@ -43,16 +57,17 @@ const Timer = (() => {
         const isRunning = !!State.get('isRunning');
         const modo = State.get('currentMode') || 'work';
         const timeLeft = State.get('timeLeft') || 0;
-        const fullSecs = ((State.get('pomoSettings') || {})[modo] || 35) * 60;
-        const overlayOpen = !!(
-            document.getElementById('examen-modal')?.style.display === 'flex' ||
-            document.getElementById('examplanner-workspace') ||
-            !document.getElementById('modal-graph')?.classList.contains('hidden') ||
-            !document.getElementById('atlas-modal')?.hidden ||
-            (typeof window !== 'undefined' && window.innerWidth <= 950)
-        );
-        const partial = timeLeft > 0 && timeLeft < fullSecs;
-        const show = isRunning || (overlayOpen && partial);
+        const widget = document.getElementById('mini-timer-display');
+        const rect = widget?.getBoundingClientRect?.();
+        let visible = false;
+        if (rect?.width && rect.height) {
+            const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+            const top = document.elementFromPoint(x, y);
+            visible = !!top && (widget.contains(top) || pill.contains(top));
+        }
+        const modal = document.getElementById('pomodoro-modal');
+        const partial = timeLeft > 0 && iniciado;
+        const show = (isRunning || partial) && !visible && !modal?.getClientRects?.().length;
         pill.classList.toggle('hidden', !show);
         if (!show) return;
 
@@ -76,6 +91,7 @@ const Timer = (() => {
     // ── Modo ──────────────────────────────────────────────────────
 
     function setMode(modo) {
+        iniciado = false;
         State.set('currentMode', modo);
         _pausar();
         contexto = null;
@@ -107,6 +123,7 @@ const Timer = (() => {
     }
 
     function _iniciar() {
+        iniciado = true;
         const intervalPrevio = State.get('timerInterval');
         if (intervalPrevio) clearInterval(intervalPrevio);
 
@@ -126,6 +143,7 @@ const Timer = (() => {
         if (modo === 'work' && contexto) contexto.activeSince = Date.now();
         venceEn = Date.now() + State.get('timeLeft') * 1000;
         State.set('isRunning', true);
+        if (typeof Aprendizaje !== 'undefined') Aprendizaje.reloj(modo === 'work' ? venceEn : null);
         EventBus.emit('POMO_STARTED', { mode: modo });
         UI.renderTimerEstado(true);
         _syncFloatingPill();
@@ -146,6 +164,7 @@ const Timer = (() => {
     }
 
     function _pausar() {
+        if (typeof Aprendizaje !== 'undefined') Aprendizaje.reloj(null);
         if (contexto?.activeSince != null) {
             contexto.activeMilliseconds += Math.max(0, Math.min(Date.now(), venceEn ?? Date.now()) - contexto.activeSince);
             contexto.activeSince = null;
@@ -223,7 +242,25 @@ const Timer = (() => {
         setMode(modo === 'work' ? nextBreak : 'work');
     }
 
-    return { setMode, toggle, saltar, sincronizarContextoActivo, syncFloatingPill: _syncFloatingPill };
+    function ajustarIntervalo(minutos) {
+        if (![-5,-1,1,5].includes(minutos)) return;
+        const now = Date.now();
+        const restante = venceEn === null ? State.get('timeLeft') * 1000 : venceEn - now;
+        if (restante <= 0) return;
+        // No alargar un intervalo de menos de un minuto al pulsar restar.
+        const nuevo = Math.max(Math.min(restante, 60000), restante + minutos * 60000);
+        if (venceEn !== null) {
+            venceEn = now + nuevo;
+            if (typeof Aprendizaje !== 'undefined' && State.get('currentMode') === 'work') Aprendizaje.reloj(venceEn);
+        }
+        const segundos = Math.ceil(nuevo / 1000);
+        State.set('timeLeft', segundos);
+        UI.updateTimerDisplay(segundos, State.get('currentMode'));
+        _syncFloatingPill();
+        window.updateFinishTime?.();
+    }
+
+    return { ajustarIntervalo, setMode, toggle, saltar, sincronizarContextoActivo, syncFloatingPill: _syncFloatingPill };
 })();
 
 window.setPomoMode    = (m) => Timer.setMode(m);

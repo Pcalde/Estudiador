@@ -106,7 +106,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <link rel="stylesheet" href="src/css/styles.css?v=2.13.0">
-    <link rel="stylesheet" href="src/css/ui-polish.css?v=2.13.0">
+    <link rel="stylesheet" href="src/css/ui-polish.css?v=2.14.1-r6">
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <style>
         input[type="range"] {
@@ -169,7 +169,7 @@
             </div>
         </button>
 
-        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%;">
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%;">
             <button id="btn-abrirexamen" class="btn-modern btn-sidebar btn-icon-sm" title="Modo Examen" style="width: 100%; display: flex; justify-content: center;">
                 <i class="fa-solid fa-skull-crossbones"></i>
             </button>
@@ -179,8 +179,10 @@
             <button id="btn-togglegrafo" class="btn-modern btn-sidebar btn-icon-sm" title="Mapa Conceptual" style="width: 100%; display: flex; justify-content: center;">
                 <i class="fa-solid fa-code-fork"></i>
             </button>
+            <button id="btn-atlas" class="btn-modern btn-sidebar btn-icon-sm" title="Atlas · Primera lectura" aria-label="Atlas · Primera lectura" style="width: 100%; display: flex; justify-content: center;">
+                <i class="fa-solid fa-map" aria-hidden="true"></i>
+            </button>
         </div>
-        <button id="btn-atlas" class="btn-modern btn-sidebar" title="Primera lectura"><i class="fa-solid fa-map"></i> Atlas · Primera lectura</button>
         <button type="button" id="btn-pwa-install" class="btn-modern btn-sidebar btn-pwa-install" hidden title="Instalar Estudiador como aplicación"><i class="fa-solid fa-download" aria-hidden="true"></i> Instalar app</button>
 
 
@@ -255,6 +257,7 @@
                 <div class="card-header">
                     <div class="card-header-meta">
                         <span id="meta-tema" class="meta-tema">Tema -</span>
+                        <button type="button" id="apr-resumen" title="Tiempo medido en esta tarjeta y estado del aprendizaje">Aprendizaje</button>
                         <span id="meta-fecha" class="meta-fecha meta-fecha-badge">HOY</span>
                     </div>
                     <div class="card-header-actions">
@@ -326,6 +329,7 @@
                 <button type="button" id="btn-open-chat" class="resource-dock-btn" title="Abrir Omnisciente" aria-controls="ai-chat-widget" aria-expanded="false">
                     <i class="fa-regular fa-eye" aria-hidden="true"></i> Omnisciente
                 </button>
+                <button type="button" class="resource-dock-btn" id="dock-sound" onclick="State.set('audioMuted', !State.get('audioMuted'))"><i class="fa-solid fa-volume-xmark" aria-hidden="true"></i> <span>Activar sonido</span></button>
             </div>
             <div id="modulo-pdf" class="pdf-collapsed">
                 
@@ -608,6 +612,7 @@
                 <div class="stat-title" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                     <span id="mini-mode-label" style="font-weight:bold; color:var(--pomo-work); font-size:0.95em; text-transform:uppercase;">POMODORO</span>
                     <span id="mini-cycle-info" style="font-size:0.8em; color:var(--text-subtle); text-transform:none; letter-spacing:0;">Largo en: 4</span>
+
                     <button id="btn-abrirmodalpomodoro" 
                             style="background:none; border:none; cursor:pointer; font-size:1.35em; padding:0; line-height:1; opacity:0.85; transition:transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); color: var(--pomo-work);" 
                             title="Abrir Temporizador" aria-label="Abrir Temporizador"><svg class="pomo-control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 2h12v5c0 2-2 4-4 5 2 1 4 3 4 5v5H6v-5c0-2 2-4 4-5-2-1-4-3-4-5zm2 2v3c0 2 2 3 4 4 2-1 4-2 4-4V4zm4 10-4 4v2h8v-2z"/></svg></button>
@@ -745,6 +750,7 @@
                     <div style="font-size:0.65em; color:var(--text-muted); text-transform:uppercase; margin-top:2px;">puntos de deuda</div>
                     <p class="widget-hint-sub">Tarjetas vencidas ponderadas por dificultad (Fácil 0.5 · Bien 1 · Difícil 2 · Mal 4).</p>
                 </div>
+                <button type="button" class="btn-modern btn-neutral" id="apr-abrir">Tiempo y aprendizaje</button>
                 <div id="deuda-breakdown" class="deuda-breakdown"></div>
             </div>
             <div class="stat-widget" data-widget-id="widget-curva-olvido">
@@ -1033,7 +1039,7 @@
                     <div id="mute-icon" style="font-size:1.4em; transition:all 0.2s; color:var(--text-muted);">
                         <i class="fa-solid fa-volume-high"></i>
                     </div>
-                    <span style="font-weight:bold; flex:1; text-align:left;">Silenciar TODO el audio</span>
+                    <span style="font-weight:bold; flex:1; text-align:left;">Activar sonido</span>
                 </button>
             </div>
 
@@ -1509,7 +1515,8 @@
     <div class="modal-content" style="max-width:600px; width:95%; border:1px solid var(--border-light); background:var(--card-bg);">
         <div class="modal-header">
             <h3>Gestión Pomodoro</h3>
-            <button id="btn-cerrarmodalpomodoro" class="btn-modern btn-danger">
+
+                    <button id="btn-cerrarmodalpomodoro" class="btn-modern btn-danger">
                 <div class="btn-content"><i class="fa-solid fa-xmark"></i> <span>Cerrar</span></div>
             </button>
         </div>
@@ -1521,7 +1528,13 @@
                 <button id="btn-mode-long" class="pomo-btn-mode">Descanso Largo</button>
             </div>
             
-            <div id="timer-display" style="font-variant-numeric: tabular-nums; letter-spacing: -2px; font-size:4em; text-align:center;">00:00</div>
+            <div id="pomo-adjust" role="group" aria-label="Ajustar solo este intervalo en minutos">
+                <button type="button" data-minutes="-5" title="Restar 5 minutos" aria-label="Restar cinco minutos">−5</button>
+                <button type="button" data-minutes="-1" title="Restar 1 minuto" aria-label="Restar un minuto">−1</button>
+                <div id="timer-display" role="timer">00:00</div>
+                <button type="button" data-minutes="1" title="Añadir 1 minuto" aria-label="Añadir un minuto">+1</button>
+                <button type="button" data-minutes="5" title="Añadir 5 minutos" aria-label="Añadir cinco minutos">+5</button>
+            </div>
 
             <div class="pomo-controls">
                 <button id="btn-pomo-action" class="btn-pomo-big" aria-label="Iniciar o reanudar temporizador" title="Iniciar / Pausar (Espacio)"><svg class="pomo-control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3l15 9-15 9z"/></svg></button>
@@ -1613,6 +1626,10 @@
             <button type="button" id="ex-mode-btn-graph" class="exam-mode-card" data-action="setModoExamen" data-modo="graph" title="Examinar relaciones del mapa activo"><span class="exam-mode-icon"><i class="fa-solid fa-diagram-project"></i></span><strong>Relaciones</strong></button>
             <button type="button" id="ex-mode-btn-quiz" class="exam-mode-card" data-action="setModoExamen" data-modo="quiz" title="Tipo Test"><span class="exam-mode-icon"><i class="fa-solid fa-list-check"></i></span><strong>Tipo Test</strong></button>
         </div>
+        <section class="exam-setup-description" aria-live="polite">
+            <h4 id="ex-mode-title">Repaso Flash</h4>
+            <p id="ex-mode-description">Recuperación rápida de conceptos.</p>
+        </section>
         <div class="exam-setup-columns">
             <section aria-label="Opciones generales">
                 <div class="exam-setup-fields">
@@ -1621,21 +1638,18 @@
                 </div>
                 <fieldset id="ex-tipos-group" class="exam-setup-group"><legend>Tipos de contenido</legend><div id="ex-tipos-grid" class="exam-quiz-type-grid"></div></fieldset>
                 <fieldset class="exam-setup-group"><legend>Contenido incluido</legend><div id="ex-contenido" class="exam-setup-content"></div><small>Si no eliges temas o apartados, se incluyen todos.</small></fieldset>
-                <fieldset class="exam-graph-incompatible exam-setup-group" id="ex-tramo"><legend>Tramo de tarjetas</legend><div class="exam-setup-fields"><label>Desde<select id="ex-desde" class="form-input"></select></label><label>Hasta (incluido)<select id="ex-hasta" class="form-input"></select></label></div></fieldset>
+                <fieldset class="exam-graph-incompatible exam-setup-group" id="ex-tramo"><legend>Tramo de tarjetas <span id="ex-tramo-total" aria-live="polite"></span></legend><div class="exam-setup-fields"><label>Desde<select id="ex-desde" class="form-input"></select></label><label>Hasta (incluido)<select id="ex-hasta" class="form-input"></select></label></div></fieldset>
                 <label class="exam-graph-incompatible exam-setup-switch"><input type="checkbox" id="ex-repaso"> Solo conceptos difíciles o con fallos</label>
                 <p class="exam-graph-incompatible exam-setup-available" id="ex-disponibles" role="status"></p>
             </section>
             <section aria-labelledby="ex-mode-title">
-                <section class="exam-setup-description" aria-live="polite">
-                    <h4 id="ex-mode-title">Repaso Flash</h4>
-                    <p id="ex-mode-description">Recuperación rápida de conceptos.</p>
-                </section>
                 <div class="exam-setup-fields">
                     <label id="ex-tiempo-wrap"> <span id="ex-tiempo-label">Tiempo por tarjeta (segundos, 0 = libre)</span><input id="ex-tiempo" class="form-input" type="number" value="0" min="0"></label>
                 </div>
                 <div id="ex-quiz-specific" class="exam-quiz-form" hidden></div>
                 <div id="ex-graph-slot" class="exam-graph-slot" hidden></div>
                 <div id="ex-feynman-slot"></div>
+                <div id="ex-saved-exams" class="exam-saved-section" hidden></div>
             </section>
         </div>
         <footer class="exam-setup-footer">
@@ -1833,7 +1847,8 @@
 <div id="floating-pomo-pill" class="hidden" role="status" aria-label="Temporizador Pomodoro activo">
     <span id="floating-pomo-mode" style="color:var(--pomo-work);">WORK</span>
     <span id="floating-pomo-time" class="pill-time">00:00</span>
-    <button type="button" id="floating-pomo-toggle" title="Pausar / Reanudar" aria-label="Pausar o reanudar temporizador"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+
+                    <button type="button" id="floating-pomo-toggle" title="Pausar / Reanudar" aria-label="Pausar o reanudar temporizador"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
     <button type="button" id="floating-pomo-open" title="Abrir Pomodoro" aria-label="Abrir modal Pomodoro"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
 </div>
 <div id="mobile-nav-bar">
@@ -2069,6 +2084,7 @@
         </div>
         
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <button type="button" class="ep-btn" id="open-first-look">Primera Vista</button>
             <!-- Aleatorio -->
             <input type="radio" name="radio-modo-estudio" id="check-modo-aleatorio" value="aleatorio" style="display:none;">
             <label for="check-modo-aleatorio" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:var(--card-bg); border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
@@ -2104,9 +2120,10 @@
             <label for="check-modo-anki" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:var(--card-bg); border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
                 <i id="icon-modo-anki" class="fa-solid fa-stopwatch" style="font-size:2em; color:var(--surface-4); transition:color 0.2s;"></i>
                 <strong style="color:var(--text-main); font-size:0.95em;">Anki</strong>
-                <span style="color:var(--text-muted); font-size:0.75em;">Pasos cortos (1m, 10m, 1h, 1d)</span>
+                <span style="color:var(--text-muted); font-size:0.75em;">Pulsa S para alternar el orden del temario sin salir de Anki</span>
             </label>
 
+            
             <input type="radio" name="radio-modo-estudio" id="check-modo-montecarlo" value="montecarlo" style="display:none;">
             <label for="check-modo-montecarlo" style="display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px; background:var(--card-bg); border:2px solid var(--surface-2); border-radius:10px; cursor:pointer; text-align:center; user-select:none; transition:all 0.2s;">
                 <i id="icon-modo-montecarlo" class="fa-solid fa-chart-line" style="font-size:2em; color:var(--surface-4); transition:color 0.2s;"></i>
@@ -2123,31 +2140,33 @@
 <script src="src/js/logger.js?v=2.13.0"></script>
 <script src="src/js/command-registry.js?v=2.13.0"></script>
 <script src="src/js/event-bus.js?v=2.13.0"></script>
-<script src="src/js/state.js?v=2.13.0"></script>
-<script src="src/js/db.js?v=2.13.0" defer></script>
-<script src="src/js/planner-model.js?v=2.13.0"></script>
-<script src="src/js/planner-import.js?v=2.13.0"></script>
-<script src="src/js/planner-observations.js?v=2.13.0"></script>
-<script src="src/js/planner-estimator.js?v=2.13.0"></script>
-<script src="src/js/planner-repository.js?v=2.13.0"></script>
-<script src="src/js/planner-tracking.js?v=2.13.0"></script>
-<script src="src/js/planner-engine.js?v=2.13.0" defer></script>
-<script src="src/js/planner-forecast.js?v=2.13.0" defer></script>
+<script src="src/js/state.js?v=2.14.1"></script>
+<script src="src/js/db.js?v=2.14.0" defer></script>
+<script src="src/js/planner-model.js?v=2.14.0"></script>
+<script src="src/js/planner-import.js?v=2.14.0"></script>
+<script src="src/js/planner-observations.js?v=2.14.0"></script>
+<script src="src/js/planner-weights.js?v=2.14.1-r6"></script>
+<script src="src/js/planner-adaptive.js?v=2.14.1-r6"></script>
+<script src="src/js/planner-estimator.js?v=2.14.0"></script>
+<script src="src/js/planner-repository.js?v=2.14.0"></script>
+<script src="src/js/planner-tracking.js?v=2.14.1"></script>
+<script src="src/js/planner-engine.js?v=2.14.0" defer></script>
+<script src="src/js/planner-forecast.js?v=2.14.0" defer></script>
 <script src="src/js/domain.js?v=2.13.0" defer></script>
-<script src="src/js/study-engine.js?v=2.13.0" defer></script>
+<script src="src/js/study-engine.js?v=2.14.1-r6" defer></script>
 <script src="src/js/ui.js?v=2.13.0" defer></script>
 <script src="src/js/telemetry.js?v=2.13.0" defer></script>
 <script src="src/js/feynman.js?v=2.13.0" defer></script>
 <script src="src/js/interfaz/ui-feynman.js?v=2.13.0" defer></script>
-<script src="src/js/exam.js?v=2.13.0" defer></script>
-<script src="src/js/quiz.js?v=2.13.0" defer></script>
-<script src="src/js/ui-quiz.js?v=2.13.0" defer></script>
-<script src="src/js/timer.js?v=2.13.0" defer></script>
+<script src="src/js/exam.js?v=2.14.1-r5" defer></script>
+<script src="src/js/quiz.js?v=2.14.1-r5" defer></script>
+<script src="src/js/ui-quiz.js?v=2.14.1-r5" defer></script>
+<script src="src/js/timer.js?v=2.14.1-r6" defer></script>
 <script src="src/js/tasks.js?v=2.13.0" defer></script>
 <script src="src/js/pdf-manager.js?v=2.13.0" defer></script> 
 <script src="src/js/toast.js?v=2.13.0"></script>
 <script src="src/js/interfaz/ui-core.js?v=2.13.0"></script>
-<script src="src/js/interfaz/ui-study.js?v=2.13.0"></script>
+<script src="src/js/interfaz/ui-study.js?v=2.14.1"></script>
 <script src="src/js/interfaz/ui-dashboard.js?v=2.13.0"></script>
 <script src="src/js/interfaz/ui-editor.js?v=2.13.0"></script>
 <script src="src/js/interfaz/ui-agenda.js?v=2.13.0"></script>
@@ -2159,8 +2178,9 @@
 <script src="src/js/interfaz/ui-planner-sessions.js?v=2.13.0"></script>
 <script src="src/js/interfaz/ui-planner-forecast.js?v=2.13.0"></script>
 <script src="src/js/interfaz/ui-planner-academic.js?v=2.13.0"></script>
-<script src="src/js/interfaz/ui-examplanner.js?v=2.13.0"></script>
-<script src="src/js/ai.js?v=2.13.0" defer></script> 
+<script src="src/js/interfaz/ui-first-look.js?v=2.14.0"></script>
+<script src="src/js/interfaz/ui-examplanner.js?v=2.14.1"></script>
+<script src="src/js/ai.js?v=2.14.1" defer></script> 
 <script src="src/js/parser.js?v=2.13.0" defer></script>
 <script src="src/js/data-io.js?v=2.13.0" defer></script> <script src="src/js/pizarra.js?v=2.13.0" defer></script>
 <script src="src/js/firebase.js?v=2.13.0" defer></script>
@@ -2178,8 +2198,8 @@
 <script src="src/js/graph.js?v=2.13.0"></script>
 <script src="src/js/graph-ai.js?v=2.13.0" defer></script>
 <script src="src/js/graph-exam.js?v=2.13.0" defer></script>
-<script src="src/js/test-ai.js?v=2.13.0" defer></script>
-<script src="src/js/audio-manager.js?v=2.13.0"></script>
+<script src="src/js/test-ai.js?v=2.14.1-r5" defer></script>
+<script src="src/js/audio-manager.js?v=2.14.1"></script>
 <script src="src/js/atlas-config.js?v=2.13.0" defer></script>
 <script src="src/js/atlas-engine.js?v=2.13.0" defer></script>
 <script src="src/js/atlas-ai.js?v=2.13.0" defer></script>
@@ -2187,7 +2207,9 @@
 <script src="src/js/atlas.js?v=2.13.0" defer></script>
 <script src="src/js/interfaz/ui-atlas.js?v=2.13.0" defer></script>
 <script src="src/js/pwa-notifications.js?v=2.13.0" defer></script>
-<script src="src/js/app.js?v=2.13.0" defer></script>
+<script src="src/js/aprendizaje.js?v=2.14.1-r6" defer></script>
+<script src="src/js/ui-aprendizaje.js?v=2.14.1-r6" defer></script>
+<script src="src/js/app.js?v=2.14.1-r5" defer></script>
 
 
 

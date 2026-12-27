@@ -185,6 +185,12 @@ const PlannerModel = (() => {
         const minutos = plan.pomodoroConversion.minutes;
         plan.academicVersion = 2;
         plan.preferences ??= {};
+        if(plan.preferences.adaptive!=null && typeof plan.preferences.adaptive!=='boolean') throw Error('Modo de planificación inválido.');
+        if(plan.ratingEvents!=null) {
+            if(!Array.isArray(plan.ratingEvents)) throw Error('Valoraciones inválidas.');
+            plan.ratingEvents=plan.ratingEvents.map(e=>PlannerWeights.validarRatingEvent(e));
+            if(new Set(plan.ratingEvents.map(e=>e.id)).size!==plan.ratingEvents.length) throw Error('Valoración repetida.');
+        }
         plan.preferences.reserveFraction ??= 0.15;
         plan.preferences.declaredWeight ??= 0.8;
         plan.preferences.autoReplan ??= true;
@@ -201,6 +207,7 @@ const PlannerModel = (() => {
         plan.activities ??= [];
         if (!Array.isArray(plan.activities)) throw new Error('Actividades inválidas.');
         for (const examen of plan.examenes) {
+            if(examen.cycleStartDate && !fechaValida(examen.cycleStartDate)) throw Error('Inicio de ciclo inválido.');
             examen.goal ??= {type:'mastery', target:100};
             if (!['grade','mastery','mixed'].includes(examen.goal.type)) throw new Error('Objetivo inválido.');
             numero(examen.goal.target, 0, examen.goal.type === 'mastery' ? 100 : 10, 'Objetivo');
@@ -276,7 +283,7 @@ const PlannerModel = (() => {
                         throw new Error('La sesión no corresponde a su actividad o convocatoria.');
                     }
                 }
-                if (!tarea.activityId) {
+                if (!tarea.activityId && !tarea.reviewReserve) {
                     const examen = examenDeTarea(plan, tarea);
                     const candidatas = plan.activities.filter(a => a.subjectId === tarea.asigId && a.topicId === tarea.temaId &&
                         examen && a.assessmentIds.includes(examen.id));
@@ -343,7 +350,7 @@ const PlannerModel = (() => {
                 const key=JSON.stringify([actividad.id,id]);
                 creditos.set(key,(creditos.get(key)||0)+cantidad);
                 fila.preparacionCompletada+=cantidad;
-                fila.completado+=PlannerObservations.credito(plan,actividad,hoy,null,null,false)/conversion;
+                fila.completado+=PlannerObservations.credito(plan,actividad,hoy,null,examen.id,false)/conversion;
             }
         }
         for (const actividad of plan.activities.filter(a=>!a.archived)) {

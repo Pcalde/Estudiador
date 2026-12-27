@@ -144,5 +144,125 @@ const GraphLayout = (() => {
         const startX=b.x+b.width+(opts.separation||540)+width/2;
         return grid(added,{center:{x:startX,y:b.y+b.height/2},columns});
     }
-    return {grid,components,islands,hierarchy,newBatch,center,bounds,orientedEdge};
+    // Subislas: Louvain determinista sobre el grafo simple no dirigido.
+    // Una pareja de tarjetas cuenta una sola vez, aunque tenga varias etiquetas.
+    const SUBISLAND_LEVELS = Object.freeze([0, .55, .9, 1.25, 1.7]);
+    const SUBISLAND_LIMITS = Object.freeze([1, 3, 6, 9, 12]);
+    const SUBISLAND_MIN = 4;
+    function subislands(nodes, edges, opts={}) {
+        const level = Math.max(0, Math.min(4, Math.round(Number(opts.level ?? 2) || 0)));
+        const gamma = SUBISLAND_LEVELS[level], limit = SUBISLAND_LIMITS[level];
+        const valid = idsOf(nodes), adj = new Map([...valid].map(id => [id, new Set()]));
+        const simpleEdges = [];
+        for (const e of edges) {
+            const a = key(e.source), b = key(e.target);
+            if (a === b || !valid.has(a) || !valid.has(b) || adj.get(a).has(b)) continue;
+            adj.get(a).add(b); adj.get(b).add(a); simpleEdges.push({source:a,target:b});
+        }
+        const islands = components(nodes, simpleEdges);
+        return islands.map(island => {
+            if (!level || island.length < 2*SUBISLAND_MIN) return {nodes:island, groups:[island]};
+            const ordered = island.map(n => key(n.id)).sort();
+            const index = new Map(ordered.map((id,i)=>[id,i]));
+            let graph = ordered.map(id => new Map([...adj.get(id)].map(to=>[index.get(to),1])));
+            let members = ordered.map(id=>[id]);
+            const m2 = graph.reduce((s,row)=>s+row.size,0);
+            // Fases de movimiento local y agregación; el peso diagonal cuenta dos veces
+            // las aristas internas del supernodo (convención de grados de modularidad).
+            for (let phase=0; phase<20 && graph.length>1; phase++) {
+                const n=graph.length, community=Array.from({length:n},(_,i)=>i);
+                const degree=graph.map(row=>[...row.values()].reduce((s,w)=>s+w,0));
+                const total=degree.slice(), counts=Array(n).fill(1);
+                for (let pass=0; pass<40; pass++) {
+                    let moved=false;
+                    for (let i=0;i<n;i++) {
+                        const old=community[i], k=degree[i], weights=new Map();
+                        if (!k) continue;
+                        for (const [j,w] of graph[i]) if (j!==i) {
+                            const c=community[j]; weights.set(c,(weights.get(c)||0)+w);
+                        }
+                        total[old]-=k; counts[old]--;
+                        const score=c=>(weights.get(c)||0)-gamma*k*total[c]/m2;
+                        let best=old, gain=score(old);
+                        const empty=counts.findIndex(c=>c===0);
+                        const candidates=[...weights.keys()]; if(empty>=0)candidates.push(empty);
+                        candidates.sort((a,b)=>a-b);
+                        for(const c of candidates) {const s=score(c);if(s>gain+1e-10){gain=s;best=c;}}
+                        community[i]=best; total[best]+=k; counts[best]++;
+                        if(best!==old)moved=true;
+                    }
+                    if(!moved)break;
+                }
+                const labels=[...new Set(community)].sort((a,b)=>a-b);
+                if(labels.length===n)break;
+                const compact=new Map(labels.map((c,i)=>[c,i]));
+                const next=labels.map(()=>new Map()), merged=labels.map(()=>[]);
+                graph.forEach((row,i)=>{
+                    const a=compact.get(community[i]); merged[a].push(...members[i]);
+                    for(const [j,w] of row){const b=compact.get(community[j]);next[a].set(b,(next[a].get(b)||0)+w);}
+                });
+                graph=next;members=merged;
+            }
+            // Louvain puede producir comunidades desconectadas: separamos esos casos.
+            const cardById=byId(island);
+            let groups=members.flatMap(ids=>{
+                const subset=new Set(ids), links=[];
+                for(const id of ids)for(const other of adj.get(id))if(subset.has(other)&&id<other)links.push({source:id,target:other});
+                return components(ids.map(id=>cardById.get(id)),links);
+            });
+            // Evitar proliferación de cajas: unir comunidades pequeñas a la vecina
+            // con más enlaces por nodo; si sobran grupos, unir también los más pequeños.
+            while(groups.length>1){
+                const smallest=groups.reduce((best,g,i)=>g.length<groups[best].length?i:best,0);
+                if(groups[smallest].length>=SUBISLAND_MIN && groups.length<=limit)break;
+                const belonging=new Map();groups.forEach((g,i)=>g.forEach(n=>belonging.set(key(n.id),i)));
+                const weights=new Map();
+                for(const n of groups[smallest])for(const id of adj.get(key(n.id))){
+                    const j=belonging.get(id);if(j!==smallest)weights.set(j,(weights.get(j)||0)+1);
+                }
+                const neighbors=[...weights.keys()].sort((a,b)=>
+                    weights.get(b)/groups[b].length-weights.get(a)/groups[a].length ||
+                    weights.get(b)-weights.get(a) || groups[b].length-groups[a].length || a-b);
+                if(!neighbors.length)break;
+                const j=neighbors[0];groups[j]=groups[j].concat(groups[smallest]);groups.splice(smallest,1);
+            }
+            const order=new Map(island.map((n,i)=>[key(n.id),i]));
+            groups.forEach(g=>g.sort((a,b)=>order.get(key(a.id))-order.get(key(b.id))));
+            groups.sort((a,b)=>order.get(key(a[0].id))-order.get(key(b[0].id)));
+            return {nodes:island,groups};
+        });
+    }
+    // Empaquetado en filas: primero comunidades dentro de cada isla y después islas.
+    // Las dimensiones reservan espacio para las tarjetas, las etiquetas y los contornos.
+    function subislandLayout(nodes, edges, opts={}) {
+        if(!nodes.length)return {};
+        const cellW=Math.max(270, Number(opts.cellWidth)||0), cellH=Math.max(155,Number(opts.cellHeight)||0);
+        const result=Object.create(null);
+        function pack(items,gap){
+            const area=items.reduce((s,r)=>s+(r.width+gap)*(r.height+gap),0);
+            const target=Math.max(...items.map(r=>r.width),Math.sqrt(area)*1.25);
+            let x=0,y=0,rowH=0,width=0;
+            for(const item of items){
+                if(x && x+item.width>target){x=0;y+=rowH+gap;rowH=0;}
+                item.x=x;item.y=y;width=Math.max(width,x+item.width);rowH=Math.max(rowH,item.height);x+=item.width+gap;
+            }
+            return {width,height:y+rowH};
+        }
+        const islands=subislands(nodes,edges,opts).map(island=>{
+            const groups=island.groups.map(group=>{
+                const cols=Math.ceil(Math.sqrt(group.length*cellH/cellW));
+                const rows=Math.ceil(group.length/cols);
+                return {group,cols,width:cols*cellW,height:rows*cellH};
+            });
+            const b=pack(groups,70);
+            return {groups,width:b.width+140,height:b.height+140};
+        });
+        const b=pack(islands,120), focus=opts.center||center(nodes);
+        for(const island of islands)for(const block of island.groups)block.group.forEach((n,i)=>{
+            result[key(n.id)]={x:focus.x-b.width/2+island.x+70+block.x+(i%block.cols+.5)*cellW,
+                y:focus.y-b.height/2+island.y+70+block.y+(Math.floor(i/block.cols)+.5)*cellH};
+        });
+        return result;
+    }
+    return {grid,components,islands,hierarchy,newBatch,center,bounds,orientedEdge,subislands,subislandLayout};
 })();

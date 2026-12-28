@@ -81,7 +81,6 @@ const Aprendizaje = (() => {
         manual=false;
         limite=fin;
         sincronizar();
-        pintar();
     }
     function tiempo(id) {
         return leer(id).ms+(tramo?.id===id ? Math.max(0,Math.min(Date.now(),tramo.fin)-tramo.inicio) : 0);
@@ -138,17 +137,10 @@ const Aprendizaje = (() => {
         }
         return total;
     }
-    const el = id=>document.getElementById('apr-'+id);
-    function pintar() {
-        const display=el('resumen');
-        if(!display) return;
-        const id=tarjeta()?.id;
-        display.textContent = manual ? 'Registro manual' : id == null ? 'Aprendizaje' : nivel(leer(id));
-    }
     function activar() {
         const evento=({keys})=>{
             if(keys.some(k=>['conceptoActual','nombreAsignaturaActual','currentContext'].includes(k))) {
-                sincronizar(); pintar();
+                sincronizar();
             }
         };
         EventBus.on('STATE_CHANGED',evento);
@@ -157,11 +149,10 @@ const Aprendizaje = (() => {
         window.addEventListener('pagehide',()=>cortar());
         window.addEventListener('pageshow',()=>sincronizar());
         setInterval(()=>{if(tramo) sincronizar();},15000);
-        pintar();
     }
     return {leer, guardar, nivel, estimacion, calificar, puntuar, reloj, sincronizar, tiempo, corregir,
-        preparar, importar, activar, pintar, manual:()=>manual, alternar(){
+        preparar, importar, activar, manual:()=>manual, alternar(){
             if(State.get('isRunning') || State.get('currentMode')!=='work') return;
-            manual=!manual; sincronizar(); pintar();
+            manual=!manual; sincronizar();
         }};
 })();

@@ -1036,13 +1036,13 @@
 #apr-panel details {padding:10px 0;}
 #apr-panel summary {cursor:pointer;font-weight:600;}
 #apr-panel label {display:grid;gap:6px;flex:1 1 155px;font-size:.82rem;min-width:0;}
-#apr-panel :is(button,input,textarea,select), #apr-resumen {
+#apr-panel :is(button,input,textarea,select) {
     background:var(--surface-1); color:var(--text-main); padding:8px;
     font:inherit; border:1px solid var(--border); border-radius:8px; min-width:0;
 }
-#apr-panel button, #apr-resumen {cursor:pointer;font-size:.82rem;}
+#apr-panel button {cursor:pointer;font-size:.82rem;}
 #apr-panel button:disabled {opacity:.55;cursor:default;}
-#apr-panel button:hover, #apr-resumen:hover {border-color:var(--accent);}
+#apr-panel button:hover {border-color:var(--accent);}
 #apr-panel textarea {box-sizing:border-box;width:100%;}
 #apr-panel details :is(button,textarea) {margin:8px 0;}
 #apr-panel .apr-scroll {overflow:auto;max-height:42vh;}
@@ -1050,5 +1050,3 @@
 #apr-panel th {position:sticky;top:0;background:var(--surface-1);}
 #apr-panel :is(td,th) {padding:8px;border-bottom:1px solid var(--border);}
 #apr-panel td:first-child {min-width:135px;overflow-wrap:anywhere;max-width:320px;}
-#apr-resumen {font-size:.74rem; padding:4px 8px; font-variant-numeric:tabular-nums;}
-.card-header-meta:has(#apr-resumen) {flex-wrap:wrap;}

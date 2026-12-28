@@ -134,7 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setTimeout(()=>URL.revokeObjectURL(link.href),10000);
     };
     el('cerrar').onclick=()=>modal.close();
-    el('abrir').onclick=el('resumen').onclick=abrir;
-    modal.addEventListener('close',()=>{limpiar(); A.pintar();});
+    el('abrir').onclick=abrir;
+    modal.addEventListener('close',limpiar);
     A.activar();
 });

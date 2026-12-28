@@ -608,11 +608,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 function _isVisibleOverlayEl(el) {
     if (!el || el.hidden) return false;
-    if (el.id === 'fechas-modal' || el.id === 'modal-montecarlo') {
+    if (['fechas-modal', 'modal-montecarlo', 'resumen-sesion-modal'].includes(el.id)) {
         return el.classList.contains('visible');
     }
-    const disp = el.style.display;
-    if (disp) return disp !== 'none';
+    // .hidden puede ocultar un modal aunque tenga display: flex en línea.
     return !el.classList.contains('hidden') && window.getComputedStyle(el).display !== 'none';
 }
 
@@ -628,7 +627,7 @@ function isOverlayOpen() {
     const overlayIds = [
         'ajustes-modal', 'pomodoro-modal', 'fechas-modal', 'modal-amigos',
         'modal-filtros', 'modal-montecarlo', 'modo-estudio-modal',
-        'examen-modal', 'summary-modal', 'editor-container'
+        'examen-modal', 'resumen-sesion-modal', 'editor-container'
     ];
     return overlayIds.some(id => _isVisibleOverlayEl(document.getElementById(id)));
 }
@@ -647,8 +646,8 @@ function _examenTieneRespuestas() {
 
 document.addEventListener('keydown', (e) => {
     if (!e.key) return;
-    if (e.target.closest?.('#sidebar, #sidebar-folder-dialog')) return;
     const key     = e.key.toLowerCase();
+    if (key !== 'escape' && e.target.closest?.('#sidebar, #sidebar-folder-dialog')) return;
     const tag     = e.target.tagName;
     const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || e.target.isContentEditable || tag === 'SELECT';
     const isInteractive = isInput || tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY';
@@ -664,7 +663,7 @@ document.addEventListener('keydown', (e) => {
             ['modal-amigos',       () => typeof cerrarModalAmigos === 'function' ? cerrarModalAmigos() : Util.toggleModal('modal-amigos', false)],
             ['pomodoro-modal',     () => typeof cerrarModalPomodoro === 'function' ? cerrarModalPomodoro() : Util.toggleModal('pomodoro-modal', false)],
             ['ajustes-modal',      () => UI?.cerrarAjustes?.()],
-            ['summary-modal',      () => typeof cerrarResumenSesion === 'function' ? cerrarResumenSesion() : Util.toggleModal('summary-modal', false)]
+            ['resumen-sesion-modal', () => cerrarResumenSesion()]
         ];
         for (const [id, closeFn] of stack) {
             if (_isVisibleOverlayEl(document.getElementById(id))) {
@@ -741,6 +740,7 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (isInput) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.repeat && (key === ' ' || key === 'enter'))) return;
     if (isInteractive && (key === ' ' || key === 'enter')) return;
     if (isOverlayOpen()) return;
 

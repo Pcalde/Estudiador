@@ -436,6 +436,9 @@
 }
 
 /* ── Dashboard header, Widget Manager y métricas legibles ── */
+#dashboard-col:not(.hidden) { display: flex; flex-direction: column; }
+#dashboard-col > .stat-widget { flex-shrink: 0; }
+#dashboard-col .widget-drag-handle { min-width: 16px; min-height: 18px; text-align: center; }
 .dashboard-toolbar {
     display: flex;
     align-items: center;

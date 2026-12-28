@@ -56,7 +56,7 @@ const WidgetManager = (() => {
         const col = document.getElementById('dashboard-col');
         if (!col) return;
 
-        col.querySelectorAll('[data-widget-id]').forEach(el => {
+        col.querySelectorAll(':scope > [data-widget-id]').forEach(el => {
             const wid = el.dataset.widgetId;
             const index = cfg.order.indexOf(wid);
             
@@ -72,7 +72,7 @@ const WidgetManager = (() => {
         const col = document.getElementById('dashboard-col');
         if (!col) return;
 
-        col.querySelectorAll('[data-widget-id]').forEach(el => {
+        col.querySelectorAll(':scope > [data-widget-id]').forEach(el => {
             if (el.querySelector('.widget-controls')) return; 
             const wid = el.dataset.widgetId;
             const row = document.createElement('div');
@@ -93,28 +93,21 @@ const WidgetManager = (() => {
         const col = document.getElementById('dashboard-col');
         if (!col) return;
 
-        col.querySelectorAll('[data-widget-id]').forEach(el => {
+        col.querySelectorAll(':scope > [data-widget-id]').forEach(el => {
             const handle = el.querySelector('.widget-drag-handle');
             
-            if (handle) {
-                handle.addEventListener('mousedown', () => el.setAttribute('draggable', 'true'));
-                handle.addEventListener('mouseup', () => el.removeAttribute('draggable'));
-                handle.addEventListener('mouseleave', () => el.removeAttribute('draggable'));
-            } else {
-                el.setAttribute('draggable', 'true');
-            }
-
-            el.addEventListener('dragstart', (e) => {
+            if (!handle) return;
+            handle.draggable = true;
+            handle.addEventListener('dragstart', (e) => {
                 _dragSrc = el;
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData('text/plain', el.dataset.widgetId); 
-                requestAnimationFrame(() => el.classList.add('widget-dragging'));
+                requestAnimationFrame(() => { if (_dragSrc === el) el.classList.add('widget-dragging'); });
             });
 
             el.addEventListener('dragend', () => {
                 el.classList.remove('widget-dragging');
-                el.removeAttribute('draggable'); 
-                col.querySelectorAll('[data-widget-id]').forEach(w => w.classList.remove('widget-drag-over'));
+                col.querySelectorAll(':scope > [data-widget-id]').forEach(w => w.classList.remove('widget-drag-over'));
                 _dragSrc = null;
             });
 
@@ -122,7 +115,7 @@ const WidgetManager = (() => {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
                 if (_dragSrc && el !== _dragSrc) {
-                    col.querySelectorAll('[data-widget-id]').forEach(w => w.classList.remove('widget-drag-over'));
+                    col.querySelectorAll(':scope > [data-widget-id]').forEach(w => w.classList.remove('widget-drag-over'));
                     el.classList.add('widget-drag-over');
                 }
             });
@@ -141,14 +134,11 @@ const WidgetManager = (() => {
                 const srcId = _dragSrc.dataset.widgetId;
                 const dstId = el.dataset.widgetId;
 
-                // Eliminamos el widget de su posición original
-                let newOrder = cfg.order.filter(id => id !== srcId); 
-                
-                // Encontramos la posición de destino y lo insertamos
-                const dstIndex = newOrder.indexOf(dstId);
-                newOrder.splice(dstIndex, 0, srcId);
-
-                cfg.order = newOrder;
+                // La posición original del destino sirve tanto al subir como al bajar.
+                const dstIndex = cfg.order.indexOf(dstId);
+                if (dstIndex < 0) return;
+                cfg.order = cfg.order.filter(id => id !== srcId);
+                cfg.order.splice(dstIndex, 0, srcId);
                 _saveConfig(cfg);
                 
                 // Aplicamos el redibujado ordenado sin tocar la estructura de nodos HTML

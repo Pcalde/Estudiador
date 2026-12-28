@@ -1,12 +1,12 @@
-const CACHE_SHELL = 'estudiador-shell-v2.14.1-r6';
-const CACHE_ASSETS = 'estudiador-assets-v2.14.1-r6';
+const CACHE_SHELL = 'estudiador-shell-v2.14.1-r9';
+const CACHE_ASSETS = 'estudiador-assets-v2.14.1-r9';
 
 const APP_SHELL_URLS = [
     './',
     './index.html',
     './manifest.webmanifest',
     './src/css/styles.css?v=2.13.0',
-    './src/css/ui-polish.css?v=2.14.1-r6',
+    './src/css/ui-polish.css?v=2.14.1-r9',
     './assets/icons/icon-32.png',
     './assets/icons/icon-192.png',
     './assets/icons/icon-512.png'

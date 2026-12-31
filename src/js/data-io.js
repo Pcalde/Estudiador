@@ -108,6 +108,7 @@ const DataIO = (() => {
         let aProcesarPorIA = 0;
 
         newCards.forEach(c => {
+            if (c.Apartado === 'Tipo Test') return;
             const tituloBase = c.Titulo.replace(' (Auto)', '').trim();
 
             if (titulosGenericos.includes(tituloBase)) {

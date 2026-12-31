@@ -105,7 +105,7 @@ async function lanzarSimulacionMonteCarlo(config) {
         return;
     }
 
-    const tarjetasTotales = bib[asigActual];
+    const tarjetasTotales = bib[asigActual].filter(c => c.Apartado !== 'Tipo Test');
     
     // Parsear reglas para excluir del subconjunto a evaluar (si el usuario excluyó un apartado, no tiene sentido calcular su margen)
     const apartadosExcluidos = (config.reglas || []).filter(r => r.excluido).map(r => r.tipo.toLowerCase());
@@ -532,6 +532,7 @@ async function lanzarSimulacionMonteCarlo(config) {
         let deudaDesglose = { nuevas:0, learning:0, repasoNormal:0, criticas:0 };
 
         bib[asigActual].forEach(c => {
+            if (c.Apartado === 'Tipo Test') return;
             const isNew = c.fsrs_state === 'new' || (!c.fsrs_state && !c.UltimoRepaso);
             if (c.ProximoRepaso && fechaValor(c.ProximoRepaso) > todayVal) return;
             if (!c.ProximoRepaso && !isNew) return;
@@ -709,7 +710,7 @@ function construirResumenPublico() {
         let pendientes = 0, dominadas = 0;
 
         tarjetas.forEach(c => {
-            if (!c?.ProximoRepaso || Domain.fechaValor(c.ProximoRepaso) <= todayVal) pendientes++;
+            if (c?.Apartado !== 'Tipo Test' && (!c?.ProximoRepaso || Domain.fechaValor(c.ProximoRepaso) <= todayVal)) pendientes++;
 
             if      (c.fsrs_state === 'review' && c.fsrs_stability > 21) dominadas++;
             else if (!c.fsrs_state && (c?.EtapaRepaso || 0) >= 5)        dominadas++;

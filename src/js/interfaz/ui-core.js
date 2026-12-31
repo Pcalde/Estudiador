@@ -50,6 +50,7 @@ const UICore = (() => {
     }
 
     function revelar() {
+        if (State.get('conceptoActual')?.Apartado === 'Tipo Test') return;
         document.getElementById('area-revelar')?.classList.add('hidden');
         document.getElementById('concepto-contenido')?.classList.remove('hidden');
         document.getElementById('controles-respuesta')?.classList.remove('hidden');
@@ -57,6 +58,7 @@ const UICore = (() => {
     }
 
     function ocultarRespuesta() {
+        if (State.get('conceptoActual')?.Apartado === 'Tipo Test') return;
         document.getElementById('concepto-contenido')?.classList.add('hidden');
         document.getElementById('controles-respuesta')?.classList.add('hidden');
         document.getElementById('btn-ocultar')?.classList.add('hidden');
@@ -83,6 +85,7 @@ const UICore = (() => {
         const metaFecha = document.getElementById('meta-fecha');
         if (metaTema) metaTema.innerText = asigActual || '-';
         if (metaFecha) {
+            metaFecha.classList.remove('hidden');
             metaFecha.innerText = resolved === 'session-complete' ? 'Completado' : '-';
             metaFecha.style.color = resolved === 'session-complete' ? 'var(--status-green-text)' : 'var(--text-muted)';
         }

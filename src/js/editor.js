@@ -107,6 +107,15 @@ function abrirEditorAmigable() {
     }
 }
 
+function validarTestEditor(form) {
+    if (form.apartado !== 'Tipo Test') return true;
+    try {
+        if (!form.titulo) throw new Error('Escribe la pregunta en el título.');
+        Parser.opcionesTest(form.contenido);
+        return true;
+    } catch (e) { Toast.show(e.message, 'warning'); return false; }
+}
+
 async function guardarDatosEditorAmigable(cerrar = true) {
     const destino = destinoEditor;
     if (destino?.mode === 'create') {
@@ -124,6 +133,7 @@ async function guardarDatosEditorAmigable(cerrar = true) {
     }
 
     const formData = UI.getEditorData();
+    if (!validarTestEditor(formData)) return false;
     if (!formData.titulo || !formData.contenido) {
         Toast.show("El título y el contenido no pueden estar vacíos.", 'warning');
         return false;
@@ -139,10 +149,11 @@ async function guardarDatosEditorAmigable(cerrar = true) {
     const actualizada = {
         ...tarjetas[idx],
         Titulo: formData.titulo,
-        Contenido: _procesarContenido(formData.contenido),
+        Contenido: formData.apartado === 'Tipo Test' ? formData.contenido : _procesarContenido(formData.contenido),
         Tema: formData.tema,
         Apartado: formData.apartado
     };
+    if (actualizada.Apartado === 'Tipo Test') actualizada.ProximoRepaso = null;
     const siguientes = tarjetas.map((card, i) => i === idx ? actualizada : card);
     try {
         await DataIO.guardarBiblioteca({ ...biblioteca, [asigActual]: siguientes });
@@ -194,6 +205,7 @@ async function guardarNuevoConcepto() {
     const asigActual = destinoEditor?.asignatura || State.get('nombreAsignaturaActual');
     if (!asigActual) return false;
     const formData = UI.getEditorData();
+    if (!validarTestEditor(formData)) return false;
     let t = formData.titulo;
     const c = formData.contenido;
 
@@ -220,13 +232,13 @@ async function guardarNuevoConcepto() {
     const tarjeta = {
         id: DataIO.nuevoId(),
         "Titulo":       t,
-        "Contenido":    _procesarContenido(c),
+        "Contenido":    formData.apartado === 'Tipo Test' ? c : _procesarContenido(c),
         "Tema":         formData.tema || 1,
         "Apartado":     formData.apartado || "Definición",
         "EtapaRepaso":  0,
         "Dificultad":   2,
         "UltimoRepaso": null,
-        "ProximoRepaso": typeof window.getFechaHoy === 'function' ? window.getFechaHoy() : new Date().toISOString().split('T')[0],
+        "ProximoRepaso": formData.apartado === "Tipo Test" ? null : typeof window.getFechaHoy === 'function' ? window.getFechaHoy() : new Date().toISOString().split('T')[0],
         "IndiceGlobal": maxIdx + 1,
         "_idx": maxIdx + 1
     };

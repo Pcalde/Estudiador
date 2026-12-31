@@ -7,6 +7,14 @@
 const StudyEngine = (() => {
 
     let esperaAnki;
+    // La selección pertenece solo a la visita actual. No se guarda en la biblioteca.
+    const respuestasTest = new WeakMap();
+    function marcarTestRespondido(tarjeta, indice) {
+        respuestasTest.set(tarjeta, indice);
+    }
+    function respuestaTest(tarjeta) {
+        return respuestasTest.get(tarjeta);
+    }
 
     function _parsearListaNumeros(str) {
         const result = new Set();
@@ -116,6 +124,10 @@ const StudyEngine = (() => {
             }
         }
 
+        if (modoEstudio === 'montecarlo') {
+            filtrados = filtrados.filter(c => c.Apartado !== 'Tipo Test').concat(todos.filter(c => c.Apartado === 'Tipo Test'));
+        }
+
         // 3. Notificación a UI e Inyección de Estado
         const isSecuencialGlobal = modoEstudio === 'montecarlo' ? true : State.get('modoSecuencial');
         const nFiltros = modoEstudio === 'montecarlo' ? { tipo: true } : filtros;
@@ -152,7 +164,15 @@ const StudyEngine = (() => {
     function siguienteTarjeta() {
         const cola = State.get('colaEstudio') || [];
         if (cola.length === 0) return;
-        if (State.get('modoEstudio') === 'anki') { seleccionarAnki(State.get('indiceNavegacion')); return; }
+        if (State.get('modoEstudio') === 'anki') {
+            const actual = State.get('indiceNavegacion');
+            if (actual >= 0 && respuestasTest.has(State.get('conceptoActual'))) {
+                State.set('colaEstudio', cola.filter((_, i) => i !== actual));
+                seleccionarAnki(actual - 1);
+                if (cola.length === 1) UI.renderTarjetaVacia('session-complete');
+            } else seleccionarAnki(actual);
+            return;
+        }
         
         let idx = State.get('indiceNavegacion');
         idx = (idx + 1) % cola.length;
@@ -257,7 +277,7 @@ const StudyEngine = (() => {
     function procesarRepaso(calidad) {
         const concepto = State.get('conceptoActual');
         const asigActual = State.get('nombreAsignaturaActual');
-        if (!concepto || !asigActual) return;
+        if (!concepto || !asigActual || concepto.Apartado === 'Tipo Test') return;
 
         if (State.get('modoEstudio') === 'anki') {
             procesarRepasoAnki(calidad, concepto, asigActual);
@@ -373,7 +393,7 @@ const StudyEngine = (() => {
         aplicarFiltros,
         anteriorTarjeta,
         siguienteTarjeta,
-        procesarRepaso,
+        marcarTestRespondido, respuestaTest, procesarRepaso,
         toggleModoSecuencial,
         toggleModoLectura,
         setModoEstudio

@@ -58,7 +58,10 @@ const Aprendizaje = (() => {
 
     // Los límites son instantes absolutos. Un callback tardío nunca añade tiempo de descanso.
     let limite=null, tramo=null, manual=false;
-    const tarjeta = () => State.get('conceptoActual');
+    const tarjeta = () => {
+        const c = State.get('conceptoActual');
+        return c?.Apartado === 'Tipo Test' ? null : c;
+    };
     function cortar(now=Date.now()) {
         if (!tramo) return;
         const ms=Math.max(0,Math.min(now,tramo.fin)-tramo.inicio);

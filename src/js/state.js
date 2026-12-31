@@ -22,6 +22,7 @@ const State = (() => {
 
         // Variables dinámicas de UI del Controlador
         tiposTarjeta: {
+            'Tipo Test':    { color: '#389ac5', comandoLatex: '\\tipotest' },
             'Definición':   { color: '#c40202', comandoLatex: '\\defi' },
             'Teorema':      { color: '#1e4fb2', comandoLatex: '\\teorema' },
             'Proposición':  { color: '#16a116', comandoLatex: '\\prop' },

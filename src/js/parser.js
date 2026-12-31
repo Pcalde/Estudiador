@@ -159,6 +159,24 @@ const Parser = (() => {
         return sanitizeHtmlFragment(text).trim();
     }
 
+    // Se conserva el cuerpo original en Contenido para editar y exportar sin perder la clave.
+    function opcionesTest(body) {
+        const lista = body.trim().match(/^\\begin\{enumerate\}(?:\s*\[[^\]]*\])?\s*([\s\S]*?)\s*\\end\{enumerate\}$/);
+        if (!lista) throw new Error('Usa un entorno enumerate para las opciones.');
+        const partes = lista[1].split(/\\item(?![a-zA-Z])/);
+        if (partes.shift().trim() || partes.length < 2) throw new Error('Incluye al menos dos opciones con \\item.');
+        const opciones = partes.map((parte, i) => {
+            const correcta = parte.trimStart().startsWith('*');
+            const campos = parte.replace(/^\s*\*?/, '').split('%%').map(s => s.trim());
+            if (!campos[0] || !(campos.length === 1 || (campos.length === 3 && !campos[2]))) {
+                throw new Error('Revisa la opción ' + (i + 1) + '. Usa texto %% explicación %%.');
+            }
+            return { correcta, texto: campos[0], explicacion: campos[1] || '' };
+        });
+        if (opciones.filter(o => o.correcta).length !== 1) throw new Error('Marca exactamente una respuesta con \\item*.');
+        return opciones;
+    }
+
     function parseLatexToCards(rawText, temaDefault = 1) {
         const rawInput = sanitizeLatexRawInput(rawText);
         if (!rawInput.trim()) return [];
@@ -176,6 +194,31 @@ const Parser = (() => {
                 let cmdEnd = cursor + 1;
                 while (cmdEnd < len && /[a-zA-Z]/.test(rawInput[cmdEnd])) cmdEnd++;
                 const command = rawInput.substring(cursor + 1, cmdEnd);
+
+                if (command === 'tipotest') {
+                    // Ignorar la referencia al comando en declaraciones del preámbulo.
+                    if (rawInput[cmdEnd] === '}') { cursor = cmdEnd; continue; }
+                    const inicio = cmdEnd + rawInput.slice(cmdEnd).search(/\S/);
+                    let fin = inicio, nivel = 0;
+                    if (rawInput[inicio] === '[') {
+                        do {
+                            const ch = rawInput[fin++];
+                            if (rawInput[fin - 2] === '\\') continue;
+                            if (ch === '[') nivel++;
+                            if (ch === ']') nivel--;
+                        } while (nivel && fin < len);
+                    }
+                    const titulo = rawInput.slice(inicio + 1, fin - 1).trim();
+                    const bloque = extractBraceBlock(rawInput, fin);
+                    if (fin === inicio || nivel || !titulo || !bloque) throw new Error('Revisa \\tipotest[Enunciado]{...} y sus delimitadores.');
+                    try { opcionesTest(bloque.content); }
+                    catch (e) { throw new Error('Tipo Test «' + titulo.slice(0, 50) + '»: ' + e.message); }
+                    newCards.push({ Titulo: titulo, Contenido: bloque.content.trim(), Tema: temaDefault,
+                        Apartado: 'Tipo Test', UltimoRepaso: null, ProximoRepaso: null });
+                    lastCardRef = null;
+                    cursor = bloque.endIndex;
+                    continue;
+                }
 
                 if (CMD_MAP_JS[command]) {
                     cursor = cmdEnd;
@@ -276,5 +319,5 @@ const Parser = (() => {
         return newCards;
     }
 
-    return { sanearLatex, sanitizeHtmlFragment, parseLatexToCards, cleanLatexToHtml };
+    return { opcionesTest, sanearLatex, sanitizeHtmlFragment, parseLatexToCards, cleanLatexToHtml };
 })();

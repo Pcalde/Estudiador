@@ -15,7 +15,7 @@ function initAppState() {
 
         // FIX ARQUITECTÓNICO: Hidratación de tipos de tarjeta restaurada
         const tipos = Util.loadLS('estudiador_tipos_tarjeta');
-        if (tipos) State.set('tiposTarjeta', tipos);
+        if (tipos) State.set('tiposTarjeta', { 'Tipo Test': State.get('tiposTarjeta')['Tipo Test'], ...tipos });
 
         const proyectos = Util.loadLS('estudiador_proyectos');
         if (proyectos) State.set('projects', proyectos);

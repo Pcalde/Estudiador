@@ -279,7 +279,7 @@ function migrarAFsrs6(tarjeta) {
             : 'c_' + Date.now() + Math.random().toString(36).slice(2);
     }
 
-    if (t.fsrs_stability != null) return t;
+    if (t.Apartado === 'Tipo Test' || t.fsrs_stability != null) return t;
     
     t.fsrs_lapses = t.fsrs_lapses ?? 0;
     t.review_log  = t.review_log  ?? [];
@@ -311,6 +311,7 @@ function migrarAFsrs6(tarjeta) {
 const Scheduler = {
 
     calcularSiguienteRepaso(tarjeta, calidad, _unused, opts = {}) {
+        if (tarjeta.Apartado === 'Tipo Test') return { tarjeta, reencolar: false, intervalDias: null, R: null };
         const w         = opts.w                 || FSRS6_W_DEFAULT;
         const DR        = opts.desiredRetention  || FSRS6_DR_DEFAULT;
         const isSameDay = opts.isSameDay         || false;
@@ -385,6 +386,7 @@ const Scheduler = {
      * usar valores fijos que ignorarían el historial de la tarjeta.
      */
     calcularSiguienteRepasoAnki(tarjeta, calidad, w = FSRS6_W_DEFAULT) {
+        if (tarjeta.Apartado === 'Tipo Test') return { tarjeta, graduado: false };
         const ANKI_MIN = { 2: 10, 3: 6, 4: 1 };
 
         let t = structuredClone(tarjeta);
@@ -421,7 +423,7 @@ const Scheduler = {
         const todayVal = fechaValor(getFechaHoy());
         let deuda = 0;
         for (const c of tarjetas) {
-            if (!c.ProximoRepaso || fechaValor(c.ProximoRepaso) > todayVal) continue;
+            if (c.Apartado === 'Tipo Test' || !c.ProximoRepaso || fechaValor(c.ProximoRepaso) > todayVal) continue;
             const dif = (c.Dificultad == null) ? 2 : parseInt(c.Dificultad);
             deuda += pesos[dif] || 1;
         }

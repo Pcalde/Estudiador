@@ -101,10 +101,71 @@ const UIStudy = (() => {
         }
     }
 
+    function renderTest(cont, tarjeta) {
+        cont.replaceChildren();
+        const lista = document.createElement('div');
+        lista.className = 'card-test';
+        lista.setAttribute('role', 'group');
+        lista.setAttribute('aria-labelledby', 'concepto-titulo');
+        const estado = document.createElement('div');
+        estado.setAttribute('role', 'status');
+        cont.append(lista, estado);
+        let opciones;
+        try { opciones = Parser.opcionesTest(tarjeta.Contenido); }
+        catch (e) { estado.textContent = 'Revisa la tarjeta. ' + e.message; return; }
+        const letra = i => String.fromCharCode(65 + i);
+        const formato = raw => Parser.cleanLatexToHtml(Parser.sanearLatex(raw.replace(/</g,'&lt;').replace(/>/g,'&gt;')));
+        const filas = opciones.map((op, i) => {
+            const fila = document.createElement('div');
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.className = 'btn-modern btn-reveal card-test-option';
+            const indice = document.createElement('strong');
+            indice.textContent = letra(i);
+            const texto = document.createElement('span');
+            texto.innerHTML = formato(op.texto);
+            boton.append(indice, texto);
+            boton.addEventListener('click', () => responder(i));
+            fila.append(boton);
+            lista.append(fila);
+            return { fila, boton };
+        });
+        const previa = StudyEngine.respuestaTest(tarjeta);
+        if (previa !== undefined) responder(previa);
+        function responder(elegida) {
+            if (filas[elegida].boton.disabled) return;
+            StudyEngine.marcarTestRespondido(tarjeta, elegida);
+            const correcta = opciones.findIndex(op => op.correcta);
+            estado.textContent = elegida === correcta ? 'Respuesta correcta.' : 'La respuesta correcta es ' + letra(correcta) + '.';
+            filas.forEach(({ fila, boton }, i) => {
+                boton.disabled = true;
+                const op = opciones[i];
+                if (op.correcta || i === elegida) {
+                    boton.classList.add(op.correcta ? 'is-correct' : 'is-wrong');
+                    const marca = document.createElement('strong');
+                    marca.textContent = op.correcta ? (i === elegida ? '✓ Tu respuesta' : '✓ Correcta') : '✕ Tu respuesta';
+                    boton.append(marca);
+                }
+                if (op.explicacion) {
+                    const nota = document.createElement('div');
+                    nota.className = 'card-test-note';
+                    nota.innerHTML = formato(op.explicacion);
+                    fila.append(nota);
+                }
+            });
+            if (previa === undefined && window.MathJax?.typesetPromise) {
+                MathJax.startup.promise = MathJax.startup.promise.then(() =>
+                    MathJax.typesetPromise(Array.from(lista.querySelectorAll('.card-test-note')))
+                ).catch(err => Logger.error('MathJax', err));
+            }
+        }
+    }
+
     function renderizarConceptoActual(tarjeta, modoLec, tiposConfig = {}) {
         if (!tarjeta) return;
 
         const tipo      = tarjeta.Apartado || 'Concepto';
+        const esTest = tipo === 'Tipo Test';
         const colorTipo = tiposConfig[tipo]?.color || 'var(--accent)';
         const tit       = document.getElementById('concepto-titulo');
 
@@ -114,7 +175,10 @@ const UIStudy = (() => {
         }
 
         const cont = document.getElementById('concepto-contenido');
-        if (cont) {
+        if (esTest && cont) {
+            if (tit && tarjeta.Titulo) tit.lastChild.textContent = (tarjeta.Titulo || '').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+            renderTest(cont, tarjeta);
+        } else if (cont) {
             const rawHtml = typeof Parser !== 'undefined'
                 ? Parser.sanearLatex(tarjeta.Contenido)
                 : tarjeta.Contenido;
@@ -130,7 +194,8 @@ const UIStudy = (() => {
         const hoyVal  = fechaValor(getFechaHoy());
         const proxVal = tarjeta.ProximoRepaso ? fechaValor(tarjeta.ProximoRepaso) : 0;
 
-        if (fElem) {
+        if (fElem) fElem.classList.toggle('hidden', esTest);
+        if (fElem && !esTest) {
             if (!tarjeta.UltimoRepaso && (!tarjeta.ProximoRepaso || tarjeta.fsrs_state === 'new')) {
                 fElem.innerText   = 'Nueva';
                 fElem.style.color = 'var(--status-blue-text)';
@@ -147,9 +212,9 @@ const UIStudy = (() => {
         }
 
         const btnOcultar = document.getElementById('btn-ocultar');
-        if (modoLec) {
+        if (esTest || modoLec) {
             cont?.classList.remove('hidden');
-            document.getElementById('controles-respuesta')?.classList.remove('hidden');
+            document.getElementById('controles-respuesta')?.classList.toggle('hidden', esTest);
             document.getElementById('area-revelar')?.classList.add('hidden');
             btnOcultar?.classList.add('hidden');
         } else {
@@ -159,7 +224,7 @@ const UIStudy = (() => {
             btnOcultar?.classList.add('hidden');
         }
 
-        renderBotonesDificultad(State.get('modoEstudio') || 'aleatorio', tarjeta);
+        if (!esTest) renderBotonesDificultad(State.get('modoEstudio') || 'aleatorio', tarjeta);
 
         if (typeof MathJax !== 'undefined' && MathJax.typesetPromise) {
             const target = document.getElementById('study-card');
@@ -198,6 +263,7 @@ const UIStudy = (() => {
     }
 
     function renderBotonesDificultad(modoEstudio, tarjeta = null) {
+        if (tarjeta?.Apartado === 'Tipo Test') return;
         const esAnki = modoEstudio === 'anki';
         let config = esAnki
             ? [['1', 'Graduar', 'FSRS'], ['2', '10 min', 'Paso'], ['3', '6 min', 'Paso'], ['4', '1 min', 'Paso']]

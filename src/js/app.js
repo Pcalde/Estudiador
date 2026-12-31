@@ -147,7 +147,7 @@ const _stateReactions = {
     'colaEstudio': () => {
         const cola    = State.get('colaEstudio') || [];
         const counter = document.getElementById('contador-filtro');
-        if (counter) counter.textContent = `${cola.length} tarjetas`;
+        if (counter) counter.textContent = cola.length === 1 ? '1 tarjeta' : `${cola.length} tarjetas`;
 
         const tarjeta = State.get('conceptoActual');
         if (!tarjeta || cola.length === 0) {
@@ -774,7 +774,7 @@ document.addEventListener('keydown', (e) => {
         if (!State.get('conceptoActual')) return; 
 
         if (key === 'enter') {
-            if (State.get('modoLectura')) return;
+            if (State.get('modoLectura') || State.get('conceptoActual')?.Apartado === 'Tipo Test') return;
             e.preventDefault();
             const elm = document.getElementById('concepto-contenido');
             if (!elm) return;

@@ -82,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function abrir(){
         asig=State.get('nombreAsignaturaActual');
-        cards=State.get('biblioteca')?.[asig] || [];
+        cards=(State.get('biblioteca')?.[asig] || []).filter(c=>c.Apartado !== 'Tipo Test');
         if(!cards.length || cards.some(c=>c.id==null)) return Toast.show('Selecciona una asignatura con tarjetas guardadas.','info');
         el('asig').textContent=asig;
         el('tema').replaceChildren(new Option('Todos',''),...[...new Set(cards.map(tema))].map(t=>new Option(t,t)));

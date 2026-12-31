@@ -436,6 +436,28 @@
 }
 
 /* ── Dashboard header, Widget Manager y métricas legibles ── */
+/* Preguntas de práctica. Las variantes de btn-reveal siguen el tema elegido. */
+.card-test { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.card-test .card-test-option {
+    width:100%; min-width:0; min-height:48px; display:flex; flex-flow:row wrap;
+    justify-content:flex-start; text-align:left; gap:10px; padding:12px 15px;
+    font-size:1rem; line-height:1.45; color:var(--text-main);
+}
+.card-test-option > span { flex:1 1 60%; min-width:0; overflow-wrap:anywhere; }
+.card-test-option > strong:last-child { font-size:.85em; }
+.card-test .card-test-option:disabled { opacity:1; cursor:default; transform:none; }
+.card-test .card-test-option:is(:focus-visible,:enabled:hover) { outline:2px solid var(--accent); }
+.card-test-option.is-correct { --result:var(--status-green); }
+.card-test-option.is-wrong { --result:var(--status-red); }
+#study-card .card-test-option:is(.is-correct,.is-wrong) {
+    background:color-mix(in srgb,var(--result) 20%,var(--surface-1));
+    color:var(--text-main); outline:2px solid var(--result);
+}
+.card-test-note, .card-test + [role=status]:not(:empty) {
+    font-size:.95rem; line-height:1.55; color:var(--text-main);
+    padding:9px 14px 3px; overflow-wrap:anywhere;
+}
+
 #dashboard-col:not(.hidden) { display: flex; flex-direction: column; }
 #dashboard-col > .stat-widget { flex-shrink: 0; }
 #dashboard-col .widget-drag-handle { min-width: 16px; min-height: 18px; text-align: center; }

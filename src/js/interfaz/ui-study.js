@@ -139,9 +139,10 @@ const UIStudy = (() => {
             estado.textContent = elegida === correcta ? 'Respuesta correcta.' : 'La respuesta correcta es ' + letra(correcta) + '.';
             filas.forEach(({ fila, boton }, i) => {
                 boton.disabled = true;
+                fila.classList.add('card-test-reviewed');
                 const op = opciones[i];
                 if (op.correcta || i === elegida) {
-                    boton.classList.add(op.correcta ? 'is-correct' : 'is-wrong');
+                    fila.classList.add(op.correcta ? 'is-correct' : 'is-wrong');
                     const marca = document.createElement('strong');
                     marca.textContent = op.correcta ? (i === elegida ? '✓ Tu respuesta' : '✓ Correcta') : '✕ Tu respuesta';
                     boton.append(marca);
@@ -149,7 +150,11 @@ const UIStudy = (() => {
                 if (op.explicacion) {
                     const nota = document.createElement('div');
                     nota.className = 'card-test-note';
-                    nota.innerHTML = formato(op.explicacion);
+                    const etiqueta = document.createElement('strong');
+                    etiqueta.textContent = 'Explicación: ';
+                    const detalle = document.createElement('span');
+                    detalle.innerHTML = formato(op.explicacion);
+                    nota.append(etiqueta, detalle);
                     fila.append(nota);
                 }
             });

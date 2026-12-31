@@ -445,17 +445,41 @@
 }
 .card-test-option > span { flex:1 1 60%; min-width:0; overflow-wrap:anywhere; }
 .card-test-option > strong:last-child { font-size:.85em; }
-.card-test .card-test-option:disabled { opacity:1; cursor:default; transform:none; }
-.card-test .card-test-option:is(:focus-visible,:enabled:hover) { outline:2px solid var(--accent); }
-.card-test-option.is-correct { --result:var(--status-green); }
-.card-test-option.is-wrong { --result:var(--status-red); }
-#study-card .card-test-option:is(.is-correct,.is-wrong) {
-    background:color-mix(in srgb,var(--result) 20%,var(--surface-1));
-    color:var(--text-main); outline:2px solid var(--result);
+body.style-cyber .card-test-option:enabled {
+    --test-violet:color-mix(in srgb,#a366ff 72%,var(--text-main));
+    color:var(--test-violet); border-color:var(--test-violet);
 }
-.card-test-note, .card-test + [role=status]:not(:empty) {
-    font-size:.95rem; line-height:1.55; color:var(--text-main);
-    padding:9px 14px 3px; overflow-wrap:anywhere;
+#study-card .card-test-option:enabled:is(:hover,:focus-visible) {
+    outline:none; color:var(--text-main); border-color:var(--text-main);
+    background:color-mix(in srgb,var(--text-main) 7%,var(--card-bg));
+    box-shadow:0 0 0 1px var(--text-main); text-shadow:none;
+    transform:none; filter:none; transition:none;
+}
+.card-test-reviewed {
+    --result:var(--status-blue-text);
+    --frame:var(--border-light);
+    border:1px solid var(--frame); border-radius:var(--r-lg);
+    background:color-mix(in srgb,var(--frame) 7%,var(--card-bg));
+}
+.card-test-reviewed.is-correct { --frame:var(--status-green); --result:var(--status-green-text); }
+.card-test-reviewed.is-wrong { --frame:var(--status-red); --result:var(--status-red-text); }
+#study-card .card-test-option:disabled {
+    opacity:1; cursor:default; transform:none; filter:none; transition:none;
+    background:transparent; color:var(--text-main); border:0; box-shadow:none; text-shadow:none;
+}
+.card-test-note {
+    font-size:.95rem; line-height:1.55; color:var(--text-main); text-align:left;
+    padding:0 15px 13px; overflow-wrap:anywhere;
+}
+.card-test-note > strong, .card-test-option > strong:last-child {
+    color:color-mix(in srgb,var(--result) 72%,var(--text-main));
+}
+/* Mantener el anuncio de corrección solo para lectores de pantalla. */
+.card-test + [role=status] {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+}
+.card-test:empty + [role=status] {
+    position:static; width:auto; height:auto; clip-path:none;
 }
 
 #dashboard-col:not(.hidden) { display: flex; flex-direction: column; }

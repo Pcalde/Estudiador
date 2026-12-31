@@ -767,11 +767,13 @@ const EXAM = (() => {
         }
     }
 
-    function registrarIntentoTest(id, aciertos, total) {
+    function registrarIntentoTest(id, aciertos, total, detalle) {
         const lista = _leerGuardados();
         const test = lista.find(ex => ex.tipo === 'quiz' && ex.id === id);
         if (!test || !total || total !== test.preguntas?.length) return;
-        test.ultimoIntento = { aciertos, total, fecha: new Date().toISOString() };
+        const historial = test.historial || (test.ultimoIntento ? [test.ultimoIntento] : []);
+        test.ultimoIntento = { aciertos, total, detalle, fecha: new Date().toISOString() };
+        test.historial = [...historial, test.ultimoIntento];
         if (_escribirGuardados(lista)) renderSavedExams();
     }
 
@@ -815,6 +817,7 @@ const EXAM = (() => {
                             <small>${ex.cola?.length || 0} tarjetas · ${escapeHtml(ex.fecha || '')}</small>`}
                         </div>
                         <div class="exam-saved-actions">
+                            ${quiz ? `<button type="button" class="btn-modern btn-neutral" data-study="${escapeHtml(ex.id)}">Añadir al estudio</button>` : ''}
                             ${ex.tipo === 'quiz' ? `<button type="button" class="btn-modern btn-neutral" data-rename="${escapeHtml(ex.id)}">Renombrar</button>` : ''}
                             <button type="button" class="btn-modern btn-next" style="padding:4px 9px;font-size:0.75rem;" data-action="rehacerExamenGuardado" data-id="${escapeHtml(ex.id)}"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Rehacer</button>
                             <button type="button" class="btn-modern btn-muted" style="padding:4px 8px;font-size:0.75rem;" data-action="eliminarExamenGuardado" data-id="${escapeHtml(ex.id)}" title="Eliminar" aria-label="Eliminar examen"><i class="fa-solid fa-trash" aria-hidden="true"></i>${quiz ? " Eliminar" : ""}</button>
@@ -822,6 +825,10 @@ const EXAM = (() => {
                     </div>`;
                 }).join('')}
             </div>`;
+        box.querySelectorAll('[data-study]').forEach(btn => btn.onclick = () => {
+            const test = _leerGuardados().find(ex => ex.id === btn.dataset.study);
+            if (test) TestBank.open(test);
+        });
         box.querySelectorAll('[data-rename]').forEach(btn => btn.onclick = () => {
             const all = _leerGuardados();
             const item = all.find(ex => ex.id === btn.dataset.rename);

@@ -102,8 +102,9 @@ const UI_Quiz = (() => {
             const dificultad = panel.querySelector('[name="quiz-dificultad"]:checked').value;
             const temperatura = panel.querySelector('[name="quiz-temperatura"]:checked').value;
             try {
-                el('out').value = TestAI.prepararTest(asig,num,dificultad,temperatura,EXAM.leerFiltros(),true);
-                config = {asig,num,dificultad,temas:EXAM.leerFiltros().temas};
+                const fuentes = [];
+                el('out').value = TestAI.prepararTest(asig,num,dificultad,temperatura,EXAM.leerFiltros(),true,fuentes);
+                config = {asig,num,dificultad,fuentes,temas:EXAM.leerFiltros().temas};
                 el('transfer-body').hidden = false;
                 nota(num + ' preguntas · ' + dificultad + ' · ' + asig);
             } catch (e) { nota(e.message); }
@@ -119,7 +120,7 @@ const UI_Quiz = (() => {
             el('start-import').disabled = true;
             if (!config) return;
             try {
-                preguntas = TestAI.importarTest(texto, config.num);
+                preguntas = TestAI.importarTest(texto, config.num, config.fuentes);
                 el('start-import').disabled = false;
                 nota('');
                 estadoPegado(archivo ? 'Archivo importado con éxito ✓' : 'Pegado con éxito ✓');

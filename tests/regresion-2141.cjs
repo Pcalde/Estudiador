@@ -158,6 +158,11 @@ realQuiz.finalizar();
 assert.match(box.innerHTML,/Última nota · 0\/10/);
 assert.equal(JSON.parse(saved)[0].ultimoIntento.aciertos,0);
 assert.ok(!JSON.parse(saved)[1].ultimoIntento);
+assert.deepEqual(JSON.parse(saved)[0].historial.map(x => x.detalle), [[true],[false]]);
+assert.match(box.innerHTML,/Añadir al estudio/);
+const conFuentes = JSON.parse(JSON.stringify(payload));
+conFuentes.preguntas[0].fuentes = [2,1,2,999,-1];
+assert.deepEqual([...ai.importarTest(JSON.stringify(conFuentes),1,['a','b'])[0].fuentes],['b','a']);
 console.log('OK test antiguos, tema, fecha y cambios de nota al entregar');
 
 assert.match(box.innerHTML,/saved-mode">Tipo test/);

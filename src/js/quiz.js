@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════════
 // QUIZ.JS — Lógica del Modo Tipo Test con IA
-// Genera preguntas tipo test usando IA, gestiona respuestas y actualiza FSRS.
+// Genera preguntas tipo test usando IA, gestiona respuestas sin modificar FSRS.
 // ════════════════════════════════════════════════════════════════
 
 const Quiz = (() => {
@@ -136,13 +136,6 @@ const Quiz = (() => {
             const opcionElegidaIdx = _respuestas[i];
             const esCorrecta = opcionElegidaIdx === p.correcta;
 
-            // Actualizar FSRS si estamos en una asignatura específica
-            if (!_config.demo && !_config.externo && esCorrecta && _config.asig !== 'ALL') {
-                _actualizarFSRS(p.pregunta, true);
-            } else if (!_config.demo && !_config.externo && !esCorrecta && _config.asig !== 'ALL') {
-                _actualizarFSRS(p.pregunta, false);
-            }
-
             return {
                 pregunta: p.pregunta,
                 opcionElegida: p.opciones[opcionElegidaIdx],
@@ -153,7 +146,7 @@ const Quiz = (() => {
         });
 
         if (!_config.demo && _config.id) {
-            EXAM.registrarIntentoTest(_config.id, resultados.filter(r => r.correcta).length, resultados.length);
+            EXAM.registrarIntentoTest(_config.id, resultados.filter(r => r.correcta).length, resultados.length, resultados.map(r => r.correcta));
         }
         // Emitir evento para registro en app.js
         if (!_config.demo) EventBus.emit('QUIZ_COMPLETADO', {
@@ -165,45 +158,6 @@ const Quiz = (() => {
         });
 
         UI_Quiz.renderResultados(resultados);
-    }
-
-    function _actualizarFSRS(concepto, acierto) {
-        const biblioteca = State.get('biblioteca') || {};
-        const asig = _config.asig;
-        if (!biblioteca[asig]) return;
-
-        const norm = s => String(s || '').toLowerCase().trim();
-        const needle = norm(concepto);
-        const idx = biblioteca[asig].findIndex(t => {
-            const tit = norm(t?.Titulo);
-            return tit && (tit.includes(needle.slice(0, 30)) || needle.includes(tit.slice(0, 30)));
-        });
-        if (idx === -1) return;
-
-        const tarjeta = biblioteca[asig][idx];
-        const calidad = acierto ? 2 : 4;
-        let actualizada;
-        if (typeof Scheduler !== 'undefined' && typeof Scheduler.calcularSiguienteRepaso === 'function') {
-            actualizada = Scheduler.calcularSiguienteRepaso(tarjeta, calidad).tarjeta;
-        } else {
-            const stab = Math.max(0.5, Number(tarjeta.fsrs_stability) || 1);
-            actualizada = {
-                ...tarjeta,
-                fsrs_state: acierto ? 'review' : 'learning',
-                fsrs_stability: acierto ? +(stab * 1.15).toFixed(2) : Math.max(0.5, +(stab * 0.7).toFixed(2)),
-                fsrs_difficulty: acierto ? Math.max(1, (tarjeta.fsrs_difficulty || 5) - 0.1) : Math.min(10, (tarjeta.fsrs_difficulty || 5) + 0.25),
-                fsrs_reps: (tarjeta.fsrs_reps || 0) + (acierto ? 1 : 0),
-                fsrs_lapses: (tarjeta.fsrs_lapses || 0) + (acierto ? 0 : 1)
-            };
-        }
-
-        State.batch(() => {
-            biblioteca[asig][idx] = actualizada;
-            State.set('biblioteca', biblioteca);
-        });
-        if (typeof EventBus !== 'undefined') EventBus.emit('DATA_REQUIRES_SAVE');
-        if (typeof persistirDatosLocales === 'function') persistirDatosLocales('biblioteca', biblioteca);
-        Logger.info(`FSRS actualizado tras test para "${actualizada.Titulo}": ${acierto ? 'acierto' : 'fallo'}`);
     }
 
     function repetir() {

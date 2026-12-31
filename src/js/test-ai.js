@@ -79,7 +79,9 @@ const TestAI = (() => {
             const lineaExplicacion = lineas.find(l => l.toLowerCase().startsWith('explicación:') || l.toLowerCase().startsWith('explicacion:'));
             const explicacion = lineaExplicacion ? lineaExplicacion.replace(/^explicaci[oó]n:\s*/i, '').trim() : '';
             
+            const refs = lineas.find(l => /^\s*fuentes:/i.test(l));
             validas.push({
+                referencias: refs?.split(':')[1].split(',').map(Number) || [],
                 pregunta: preguntaTexto,
                 opciones: opciones,
                 correcta: correctaIdx,
@@ -103,6 +105,7 @@ A) [opción A]
 B) [opción B] ✓
 C) [opción C]
 D) [opción D]
+Fuentes: [números de conceptos del contexto separados por comas]
 Explicación: [breve explicación]
 ---
 
@@ -171,7 +174,7 @@ Devuelve ÚNICAMENTE las preguntas reparadas en el formato DSL especificado, sin
         
         // Filtrar cards con contenido relevante
         cardsDisponibles = cardsDisponibles.filter(c => 
-            c.Contenido && c.Contenido.trim().length > 50 &&
+            c.Apartado !== 'Tipo Test' && c.Contenido && c.Contenido.trim().length > 50 &&
             c.Titulo && c.Titulo.trim().length > 0
         );
         const temas = new Set((filtros.temas || []).map(String));
@@ -186,7 +189,7 @@ Devuelve ÚNICAMENTE las preguntas reparadas en el formato DSL especificado, sin
         return cardsDisponibles;
     }
 
-    function _seleccionarBatchConceptos(biblioteca, asig, numConceptos, filtros = {}) {
+    function _seleccionarBatchConceptos(biblioteca, asig, numConceptos, filtros, fuentes) {
         const cardsDisponibles = conceptosDisponibles(biblioteca, asig, filtros);
         
         if (cardsDisponibles.length === 0) {
@@ -207,12 +210,19 @@ Devuelve ÚNICAMENTE las preguntas reparadas en el formato DSL especificado, sin
         }
         
         // Construir texto de contexto
-        return seleccion.map(c => `Concepto: ${c.Titulo}\n${c.Contenido}`).join('\n\n');
+        let texto = '';
+        for (const card of seleccion) {
+            const cabecera = '[' + (fuentes.length + 1) + '] Concepto: ' + card.Titulo + '\n';
+            if (texto.length + cabecera.length >= 8000) break;
+            fuentes.push(card.id);
+            texto += cabecera + card.Contenido + '\n\n';
+        }
+        return texto.slice(0,8000);
     }
 
     // ── Generación de preguntas con IA (caja negra) ──────────────
 
-    function prepararTest(asig, numPreguntas, dificultad, temperaturaKey, filtros = {}, externo = false) {
+    function prepararTest(asig, numPreguntas, dificultad, temperaturaKey, filtros = {}, externo = false, fuentes = []) {
         const temperatura = TEMPERATURAS[temperaturaKey] || TEMPERATURAS.equilibrado;
         const biblioteca = State.get('biblioteca') || {};
         
@@ -221,7 +231,7 @@ Devuelve ÚNICAMENTE las preguntas reparadas en el formato DSL especificado, sin
         const numPreguntasAGenerar = externo ? numPreguntas : Math.ceil(numPreguntas * factorSobreGeneracion);
         
         // Seleccionar batch de conceptos aleatorios como contexto
-        const contexto = _seleccionarBatchConceptos(biblioteca, asig, numPreguntasAGenerar * 2, filtros);
+        const contexto = _seleccionarBatchConceptos(biblioteca, asig, numPreguntasAGenerar * 2, filtros, fuentes);
         
         if (contexto.trim().length === 0) {
             throw new Error('No hay contenido disponible en los apuntes para generar preguntas');
@@ -238,6 +248,7 @@ NIVEL DE DIFICULTAD: ${dificultad.toUpperCase()}
 TEMPERATURA DE CREATIVIDAD: ${temperatura.label} (${temperatura.value})
 - Usa este valor para calibrar qué tanto puedes "delirar" preguntas creativas vs. ceñirte estrictamente al contenido
 
+Vincula cada pregunta con uno o varios números de concepto entre corchetes del contexto. Indica primero la fuente principal. No inventes referencias ni uses letras de opción en los enunciados.
 FORMATO DE SALIDA OBLIGATORIO (DSL LINEAL):
 Debes responder ÚNICAMENTE con preguntas en este formato exacto, sin JSON ni texto adicional:
 
@@ -246,6 +257,7 @@ A) [Opción A con LaTeX si corresponde]
 B) [Opción B con LaTeX si corresponde] ✓
 C) [Opción C con LaTeX si corresponde]
 D) [Opción D con LaTeX si corresponde]
+Fuentes: 1, 2
 Explicación: [Breve explicación de por qué es correcta]
 ---
 Pregunta: [Siguiente pregunta...]
@@ -253,6 +265,7 @@ A) ...
 B) ... ✓
 C) ...
 D) ...
+Fuentes: 1
 Explicación: [...]
 ---
 
@@ -271,7 +284,7 @@ ${contexto.substring(0, 8000)}`;
         if (externo) {
             const instrucciones = prompt.split('FORMATO DE SALIDA OBLIGATORIO')[0];
             const formato = `Devuelve un único JSON válido sin comentarios, con estas propiedades en este orden:
-{"preguntas":[{"pregunta":"Enunciado","opciones":["texto","texto","texto","texto"]}],"clave":[{"correcta":"B","explicacion":"Justificación matemática"}]}
+{"preguntas":[{"pregunta":"Enunciado","fuentes":[1],"opciones":["texto","texto","texto","texto"]}],"clave":[{"correcta":"B","explicacion":"Justificación matemática"}]}
 Incluye exactamente ${numPreguntas} preguntas y tantas entradas en clave, en el mismo orden. Pon TODA la clave al final.
 Cada pregunta debe tener cuatro opciones distintas, una sola verdadera. Usa letras A, B, C o D solo en la clave.
 No reveles la respuesta en las opciones. No uses referencias a letras ni a otras opciones, porque se barajarán.
@@ -282,10 +295,16 @@ CONTEXTO ACADÉMICO:
 ${contexto.substring(0,8000)}`;
             return instrucciones + formato;
         }
-        return { prompt, contexto, temperatura };
+        return { prompt, contexto, temperatura, fuentes };
     }
 
-    function importarTest(texto, cantidad) {
+    function vincular(refs, fuentes) {
+        if (!Array.isArray(refs)) return [];
+        return [...new Set(refs.filter(n => Number.isInteger(n) && n > 0 && n <= fuentes.length)
+            .map(n => fuentes[n-1]).filter(Boolean))];
+    }
+
+    function importarTest(texto, cantidad, fuentes = []) {
         if (typeof texto !== 'string' || texto.length > 1000000) throw new Error('El texto debe ocupar menos de un millón de caracteres.');
         let data;
         try {
@@ -306,13 +325,13 @@ ${contexto.substring(0,8000)}`;
                 const k = Math.floor(Math.random()*(j+1));
                 [orden[j],orden[k]] = [orden[k],orden[j]];
             }
-            return {pregunta:p.pregunta, opciones:orden.map(j=>p.opciones[j]),
+            return {pregunta:p.pregunta, fuentes:vincular(p.fuentes, fuentes), opciones:orden.map(j=>p.opciones[j]),
                 correcta:orden.indexOf('ABCD'.indexOf(clave.correcta)), explicacion:clave.explicacion};
         });
     }
 
     async function generarPreguntasParaTest(asig, numPreguntas, dificultad, temperaturaKey, filtros = {}) {
-        const {prompt, contexto, temperatura} = prepararTest(asig, numPreguntas, dificultad, temperaturaKey, filtros);
+        const {prompt, contexto, temperatura, fuentes} = prepararTest(asig, numPreguntas, dificultad, temperaturaKey, filtros);
         try {
             const respuestaIA = await AI.generarRespuestaConTemperatura(prompt, temperatura.value);
             const { validas, invalidas } = _parsearPreguntasTexto(respuestaIA);
@@ -326,7 +345,7 @@ ${contexto.substring(0,8000)}`;
             
             // Retornar TODAS las válidas (el caller decide cuántas usar)
             return {
-                preguntas: validas,
+                preguntas: validas.map(({referencias, ...p}) => ({...p, fuentes:vincular(referencias, fuentes)})),
                 numEsperado: numPreguntas,
                 totalGeneradas: validas.length
             };

@@ -111,7 +111,7 @@ const UIStudy = (() => {
         estado.setAttribute('role', 'status');
         cont.append(lista, estado);
         let opciones;
-        try { opciones = Parser.opcionesTest(tarjeta.Contenido); }
+        try { opciones = TestBank.shuffled(tarjeta, Parser.opcionesTest(tarjeta.Contenido)); }
         catch (e) { estado.textContent = 'Revisa la tarjeta. ' + e.message; return; }
         const letra = i => String.fromCharCode(65 + i);
         const formato = raw => Parser.cleanLatexToHtml(Parser.sanearLatex(raw.replace(/</g,'&lt;').replace(/>/g,'&gt;')));
@@ -136,6 +136,7 @@ const UIStudy = (() => {
             if (filas[elegida].boton.disabled) return;
             StudyEngine.marcarTestRespondido(tarjeta, elegida);
             const correcta = opciones.findIndex(op => op.correcta);
+            if (previa === undefined) TestBank.record(tarjeta, elegida, elegida === correcta);
             estado.textContent = elegida === correcta ? 'Respuesta correcta.' : 'La respuesta correcta es ' + letra(correcta) + '.';
             filas.forEach(({ fila, boton }, i) => {
                 boton.disabled = true;

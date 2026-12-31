@@ -437,6 +437,25 @@
 
 /* ── Dashboard header, Widget Manager y métricas legibles ── */
 /* Preguntas de práctica. Las variantes de btn-reveal siguen el tema elegido. */
+.test-bank {
+    width:min(580px,94vw); max-height:88dvh; box-sizing:border-box; padding:20px;
+    color:var(--text-main); background:var(--card-bg); border:1px solid var(--border-light);
+    border-radius:var(--r-lg); font-family:inherit;
+}
+.test-bank[open] { display:flex; flex-direction:column; gap:12px; }
+.test-bank::backdrop { background:rgb(0 0 0 / .66); }
+.test-bank :is(h2,p) { margin:0; overflow-wrap:anywhere; }
+.test-bank label:not([hidden]), .test-bank footer { display:flex; gap:10px; align-items:center; }
+.test-bank select { flex:1; min-width:0; }
+.test-bank small { color:var(--text-muted); overflow-wrap:anywhere; }
+.bank-list { overflow:auto; min-height:80px; }
+.bank-list > div { display:grid; gap:7px; padding:12px 4px; border-top:1px solid var(--border-light); overflow-wrap:anywhere; }
+.bank-list input[type=number] { width:90px; }
+.bank-list input[type=checkbox] { accent-color:var(--accent); flex-shrink:0; }
+.test-bank footer .btn-modern { flex:1; min-width:0; }
+.test-bank button:disabled { opacity:.5; cursor:default; }
+#ex-saved-exams .saved-quiz [data-study] { white-space:normal; height:auto; }
+
 .card-test { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
 .card-test .card-test-option {
     width:100%; min-width:0; min-height:48px; display:flex; flex-flow:row wrap;

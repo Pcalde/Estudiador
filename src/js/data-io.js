@@ -377,9 +377,13 @@ async function mostrarImportacion(campo, importar) {
     if (campo.disabled) return;
     campo.disabled = true;
     try {
+        const destino = State.get('nombreAsignaturaActual');
         const resultado = await importar(campo.value);
         campo.value = '';
         cancelarEdicion();
+        if (resultado.count && destino === State.get('nombreAsignaturaActual')) {
+            StudyEngine.aplicarFiltros({ importadas: resultado.count });
+        }
         Toast.show(resultado.count + ' tarjetas importadas.', 'success');
         if (resultado.conIA && typeof AI !== 'undefined') AI.procesarTitulosEnLote(resultado.asignatura);
     } catch (error) {

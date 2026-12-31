@@ -32,13 +32,14 @@ const StudyEngine = (() => {
         return result;
     }
 
-    function aplicarFiltros() {
+    function aplicarFiltros({ importadas = 0 } = {}) {
         clearTimeout(esperaAnki);
         const asigActual = State.get('nombreAsignaturaActual');
         if (!asigActual) return;
         
         const biblioteca = State.get('biblioteca');
         const todos = biblioteca[asigActual] || [];
+        const indices = new Map(todos.map((c, i) => [c.id, c.IndiceGlobal ?? i + 1]));
         let filtrados = [...todos];
         let filtros = {};
 
@@ -81,13 +82,13 @@ const StudyEngine = (() => {
             if (f.rango && f.rangoVal) {
                 const idxSet = _parsearListaNumeros(f.rangoVal);
                 if (idxSet.size > 0) {
-                    filtrados = filtrados.filter(c => idxSet.has(c.IndiceGlobal !== undefined ? c.IndiceGlobal : 0));
+                    filtrados = filtrados.filter(c => idxSet.has(indices.get(c.id)));
                 } else {
                     const m = f.rangoVal.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
                     if (m) {
                         const desde = parseInt(m[1]), hasta = parseInt(m[2]);
                         filtrados = filtrados.filter(c => {
-                            const idx = c.IndiceGlobal !== undefined ? c.IndiceGlobal : 0;
+                            const idx = indices.get(c.id);
                             return idx >= desde && idx <= hasta;
                         });
                     }
@@ -128,6 +129,14 @@ const StudyEngine = (() => {
             filtrados = filtrados.filter(c => c.Apartado !== 'Tipo Test').concat(todos.filter(c => c.Apartado === 'Tipo Test'));
         }
 
+        // Al importar, conservar las esperas de Anki sin recuperar tarjetas ya completadas.
+        if (importadas > 0) {
+            const pendientes = new Map((State.get('colaEstudio') || []).map(c => [c.id, c]));
+            const nuevas = new Set(todos.slice(-importadas).map(c => c.id));
+            filtrados = filtrados.filter(c => pendientes.has(c.id) || nuevas.has(c.id))
+                .map(c => pendientes.get(c.id) || c);
+        }
+
         // 3. Notificación a UI e Inyección de Estado
         const isSecuencialGlobal = modoEstudio === 'montecarlo' ? true : State.get('modoSecuencial');
         const nFiltros = modoEstudio === 'montecarlo' ? { tipo: true } : filtros;
@@ -164,23 +173,21 @@ const StudyEngine = (() => {
     function siguienteTarjeta() {
         const cola = State.get('colaEstudio') || [];
         if (cola.length === 0) return;
+        const actual = State.get('indiceNavegacion');
+        const contestada = actual >= 0 && respuestasTest.has(State.get('conceptoActual'));
+        const restantes = contestada ? cola.filter((_, i) => i !== actual) : cola;
         if (State.get('modoEstudio') === 'anki') {
-            const actual = State.get('indiceNavegacion');
-            if (actual >= 0 && respuestasTest.has(State.get('conceptoActual'))) {
-                State.set('colaEstudio', cola.filter((_, i) => i !== actual));
-                seleccionarAnki(actual - 1);
-                if (cola.length === 1) UI.renderTarjetaVacia('session-complete');
-            } else seleccionarAnki(actual);
-            return;
+            if (contestada) State.set('colaEstudio', restantes);
+            seleccionarAnki(contestada ? actual - 1 : actual);
+        } else {
+            State.batch(() => {
+                if (contestada) State.set('colaEstudio', restantes);
+                const idx = restantes.length ? (actual + (contestada ? 0 : 1)) % restantes.length : -1;
+                State.set('indiceNavegacion', idx);
+                State.set('conceptoActual', idx < 0 ? null : structuredClone(restantes[idx]));
+            });
         }
-        
-        let idx = State.get('indiceNavegacion');
-        idx = (idx + 1) % cola.length;
-
-        State.batch(() => {
-            State.set('indiceNavegacion', idx);
-            State.set('conceptoActual', structuredClone(cola[idx]));
-        });
+        if (!restantes.length) UI.renderTarjetaVacia('session-complete');
     }
 
     function anteriorTarjeta() {
